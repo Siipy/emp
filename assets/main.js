@@ -330,18 +330,31 @@ Yours sincerely,
     setTimeout(() => (e.target.textContent = "Copy letter"), 2000);
   });
 
-  /* ---------- Membership (stub until Supabase is connected) ---------- */
-  const joinForm = $(".join-form"), joinMsg = $(".form-msg", joinForm);
-  joinForm.addEventListener("submit", e => {
+  /* ---------- Membership (Supabase, see assets/supabase.js) ---------- */
+  const joinForm = $(".join-form"), joinMsg = $(".form-msg", joinForm), joinBtn = $("button[type=submit]", joinForm);
+  joinForm.addEventListener("submit", async e => {
     e.preventDefault();
     const email = $("#j-email").value.trim(), consent = joinForm.consent.checked, name = $("#j-name").value.trim();
+    const consentText = $(".consent-text", joinForm).textContent.replace(/\s+/g, " ").trim();
     joinMsg.className = "form-msg mono";
+    if (joinForm.website.value) return; // honeypot: bots fill hidden fields
     if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) { joinMsg.textContent = "Please enter a valid email."; joinMsg.classList.add("err"); return; }
     if (!consent) { joinMsg.textContent = "Please tick the box so we can email you."; joinMsg.classList.add("err"); return; }
-    // TODO: insert { name, email } into a Supabase "members" table here.
-    joinMsg.textContent = `Thanks${name ? ", " + name : ""}. Sign-ups aren't being saved yet; this is a preview.`;
-    joinMsg.classList.add("ok");
-    joinForm.reset();
+    if (!window.empDb || !window.empDb.ready) {
+      joinMsg.textContent = "Sign-ups open very soon. Nothing has been saved.";
+      joinMsg.classList.add("err"); return;
+    }
+    joinBtn.disabled = true;
+    joinMsg.textContent = "Signing you up…";
+    try {
+      await window.empDb.join(email, name, consentText);
+      joinMsg.textContent = `Thanks${name ? ", " + name : ""}. You're in. Every email we send has a link to unsubscribe.`;
+      joinMsg.classList.add("ok");
+      joinForm.reset();
+    } catch (_) {
+      joinMsg.textContent = "Something went wrong and you weren't signed up. Please try again in a minute.";
+      joinMsg.classList.add("err");
+    } finally { joinBtn.disabled = false; }
   });
 
   /* ---------- Share ---------- */

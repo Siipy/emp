@@ -203,9 +203,11 @@
             <input id="j-name" name="name" autocomplete="given-name">
             <label for="j-email" class="mono">Email</label>
             <input id="j-email" name="email" type="email" autocomplete="email" required>
-            <label class="check"><input type="checkbox" name="consent" required> <span>Email me campaign updates. I can unsubscribe at any time.</span></label>
+            <div class="hp" aria-hidden="true"><label for="j-website">Leave this empty</label><input id="j-website" name="website" tabindex="-1" autocomplete="off"></div>
+            <label class="check"><input type="checkbox" name="consent" required> <span class="consent-text">Email me campaign updates from End Marginal Pricing. I can unsubscribe at any time.</span></label>
             <button type="submit">Become a member</button>
             <p class="form-msg mono" aria-live="polite"></p>
+            <p class="small form-note">Membership is free. We only use your details to email you about this campaign and never share or sell them. <a href="privacy.html">Privacy policy</a>.</p>
           </form>
         </div>
       </div>
@@ -231,8 +233,11 @@
       </ul>
     </div>
     <p class="small mono">An independent campaign. Not affiliated with any party or energy company.</p>
+    <p class="small mono imprint">Published by {{NAME}} on behalf of End Marginal Pricing. Contact: <a href="mailto:{{EMAIL}}">{{EMAIL}}</a> · <a href="privacy.html">Privacy policy</a></p>
   </footer>
 
+  <script src="assets/config.js" defer></script>
+  <script src="assets/supabase.js" defer></script>
   <script src="assets/main.js" defer></script>
 </body>
 </html>
