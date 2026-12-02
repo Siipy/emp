@@ -29,8 +29,8 @@ Then open http://localhost:8000.
 ## Membership
 
 ```
-supabase/schema.sql   members table + the only two functions the site may call
-assets/config.js      Supabase project URL + publishable key (public by design)
+supabase/schema.sql   shared members table (one list per campaign) + the only two functions sites may call
+assets/config.js      Supabase project URL, publishable key and campaign slug (public by design)
 assets/supabase.js    tiny fetch client, no library
 privacy.html          privacy policy
 unsubscribe.html      one-click unsubscribe that deletes the member's record
@@ -40,7 +40,9 @@ unsubscribe.html      one-click unsubscribe that deletes the member's record
 
 **How it's locked down:** row-level security is on with no policies, and the public key has no table access at all. It can only call `join_campaign` (adds a member; silently ignores duplicates so it never reveals who has signed up) and `leave_campaign` (deletes the member holding a secret unsubscribe token). Never put the secret / service_role key in this repo.
 
-**Seeing the list:** Supabase dashboard → Table Editor → `members`. Export to CSV from there.
+**Shared with other campaigns:** one Supabase project holds every campaign's list. Each row has a `campaign` (this site is `end-marginal-pricing`); someone on two lists has two rows, each with its own consent and unsubscribe token. To add a campaign, add it to the `insert into public.campaigns` lines at the bottom of `schema.sql` and re-run it.
+
+**Seeing the list:** Supabase dashboard → Table Editor → `members`, filter `campaign` = `end-marginal-pricing`. Export to CSV from there.
 
 **Sending emails:** import the CSV into your mailing tool including the `unsubscribe_token` column, and put this link in every email:
 
