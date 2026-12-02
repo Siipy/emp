@@ -1,0 +1,234 @@
+<!doctype html>
+<html lang="en-GB">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>End Marginal Pricing</title>
+  <meta name="description" content="Gas sets the price of nearly all of Britain's electricity, even when wind and solar make most of it. It's time to decouple power prices from gas.">
+  <meta property="og:title" content="You're paying gas prices for wind power.">
+  <meta property="og:description" content="Gas makes a third of Britain's electricity but sets the price most of the time. Let's decouple power from gas.">
+  <meta name="theme-color" content="#f1ece2">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Big+Shoulders+Display:wght@500;700;900&family=Newsreader:ital,opsz,wght@0,6..72,400;0,6..72,600;1,6..72,400&family=JetBrains+Mono:wght@400;600&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="assets/style.css">
+</head>
+<body>
+  <div class="grain" aria-hidden="true"></div>
+
+  <!-- The current: one line of power that runs the length of the page -->
+  <svg class="current" aria-hidden="true" preserveAspectRatio="none">
+    <path class="current-track"></path>
+    <path class="current-live"></path>
+  </svg>
+
+  <header class="masthead">
+    <a href="#top" class="wordmark">End<span>Marginal</span>Pricing</a>
+    <nav>
+      <a href="#mix">Right now</a>
+      <a href="#how">How it works</a>
+      <a href="#fix">The fix</a>
+      <a href="#act" class="nav-cta">Take action</a>
+    </nav>
+  </header>
+
+  <main id="top">
+    <!-- 1. HERO -->
+    <section class="hero">
+      <p class="kicker mono"><span class="dot"></span> A campaign for fairer electricity prices</p>
+      <h1 class="hero-title">
+        <span class="line">You're paying</span>
+        <span class="line"><em class="gas-word">gas prices</em></span>
+        <span class="line">for <span class="wind-word">wind power.</span></span>
+      </h1>
+      <p class="hero-lede">Britain's electricity price is set by the most expensive power station switched on, and most of the time that is gas. So when gas gets expensive, every unit you buy gets expensive, even the ones made by the wind and the sun.</p>
+      <div class="hero-foot">
+        <a href="#mix" class="scroll-cue mono">See what's on the grid right now <span aria-hidden="true">↓</span></a>
+      </div>
+    </section>
+
+    <!-- 2. LIVE MIX -->
+    <section class="mix" id="mix">
+      <div class="section-head">
+        <p class="label mono">01 / Live from the grid</p>
+        <h2>Here's what is powering Britain <span class="nowrap">right now.</span></h2>
+      </div>
+
+      <div class="mix-figure">
+        <div class="mix-callout" aria-live="polite">
+          <p class="mix-big"><span class="num" data-gas-pct>—</span><span class="pct">%</span></p>
+          <p class="mix-copy">of our electricity is coming from <strong class="gas-text">gas</strong> at the moment.<br>
+            Yet most of the time, gas sets the price you pay for <strong>all&nbsp;of&nbsp;it</strong>.</p>
+        </div>
+
+        <div class="mix-chart">
+          <div class="bracket" aria-hidden="true">
+            <span class="bracket-label mono">The price you pay for all of this…</span>
+          </div>
+          <div class="mix-bar" role="img" aria-label="Current GB electricity generation mix"></div>
+          <div class="pointer" aria-hidden="true">
+            <svg viewBox="0 0 120 70" class="pointer-arrow"><path d="M8 62 C 30 60, 70 50, 100 10" /><path d="M88 12 L100 10 L98 22" /></svg>
+            <span class="pointer-label mono">…is set by this.</span>
+          </div>
+          <div class="mix-tooltip mono" role="tooltip"></div>
+          <ul class="mix-legend mono"></ul>
+        </div>
+
+        <p class="mix-meta mono"><span data-mix-status>Loading live data…</span> · Source: <a href="https://carbonintensity.org.uk/" target="_blank" rel="noopener">NESO Carbon Intensity API</a></p>
+      </div>
+    </section>
+
+    <!-- 3. MERIT ORDER, scroll-driven -->
+    <section class="merit" id="how">
+      <div class="merit-sticky">
+        <div class="merit-text">
+          <p class="label mono">02 / How the price gets set</p>
+          <ol class="steps">
+            <li data-step="0"><h3>Every half hour, Britain holds an auction.</h3><p>Power stations offer up electricity, lined up from cheapest to run to most expensive.</p></li>
+            <li data-step="1"><h3>Wind and solar go first.</h3><p>Their fuel is free, so an extra unit costs them almost nothing to make.</p></li>
+            <li data-step="2"><h3>Then nuclear and the rest.</h3><p>Still cheap to run once they are built.</p></li>
+            <li data-step="3"><h3>Then gas.</h3><p>Gas plants have to buy fuel on volatile international markets. They are by far the most expensive to run.</p></li>
+            <li data-step="4"><h3>Demand cuts the queue.</h3><p>The grid keeps switching stations on until there is enough power to meet demand. On most days, that means some gas.</p></li>
+            <li data-step="5"><h3>The last one in sets the price for everyone.</h3><p>Whatever the final gas plant needs to be paid becomes the price for <em>every</em> unit, including the wind and solar.</p></li>
+            <li data-step="6"><h3>That gap is what you overpay.</h3><p>Cheap renewable power gets sold at the gas price. When gas spikes, your bill spikes, however windy it is.</p></li>
+          </ol>
+        </div>
+        <div class="merit-chart">
+          <svg viewBox="0 0 640 420" class="merit-svg" role="img" aria-label="Merit order diagram: generators stacked by running cost, with the gas price setting the price for all">
+            <defs>
+              <pattern id="hatch" width="7" height="7" patternUnits="userSpaceOnUse" patternTransform="rotate(45)">
+                <line x1="0" y1="0" x2="0" y2="7" class="hatch-line" />
+              </pattern>
+            </defs>
+            <g class="axes">
+              <line x1="60" y1="370" x2="620" y2="370" />
+              <line x1="60" y1="370" x2="60" y2="30" />
+              <text x="60" y="400" class="axis-label">Cheapest to run</text>
+              <text x="620" y="400" class="axis-label" text-anchor="end">Most expensive →</text>
+              <text x="-200" y="40" class="axis-label" transform="rotate(-90)" text-anchor="middle">Cost to run (£/MWh)</text>
+            </g>
+            <g class="bars"></g>
+            <g class="overpay"></g>
+            <g class="demand">
+              <line x1="0" y1="20" x2="0" y2="370" />
+              <text x="0" y="16" text-anchor="middle" class="demand-label">DEMAND</text>
+            </g>
+            <g class="price">
+              <line x1="60" x2="620" />
+              <text x="616" class="price-label" text-anchor="end">Price paid to everyone</text>
+            </g>
+          </svg>
+          <p class="merit-note mono">Illustrative. Real bids change every half hour.</p>
+        </div>
+      </div>
+    </section>
+
+    <!-- 4. NUMBERS, typographic -->
+    <section class="numbers">
+      <p class="label mono">03 / The numbers</p>
+      <ol class="stat-list">
+        <li>
+          <p class="stat"><span class="count" data-to="60">0</span><span class="unit">%</span></p>
+          <p class="stat-text">of the time, gas still sets Britain's electricity price, by the government's own estimate. In the early 2020s it was around 90%.</p>
+          <p class="stat-src mono"><a href="https://www.gov.uk/government/news/decisive-action-to-break-influence-of-gas-on-electricity-prices" target="_blank" rel="noopener">gov.uk</a>, Apr 2026</p>
+        </li>
+        <li>
+          <p class="stat"><span class="frac">⅓</span></p>
+          <p class="stat-text">That is while gas makes only about a third of the country's electricity.</p>
+          <p class="stat-src mono">UKERC, via <a href="https://www.carbonbrief.org/expensive-gas-still-biggest-driver-of-high-uk-electricity-bills-says-ukerc/" target="_blank" rel="noopener">Carbon Brief</a>, Jan 2026</p>
+        </li>
+        <li>
+          <p class="stat"><span class="unit pre">£</span><span class="count" data-to="112">0</span></p>
+          <p class="stat-text">a year added to a typical household bill since 2021 by higher wholesale prices driven largely by gas. That's two-thirds of the whole rise.</p>
+          <p class="stat-src mono"><a href="https://ukerc.ac.uk/publications/the-price-of-power-wholesale-market-price-formation-policy-costs-and-domestic-electricity-bills-in-britain/" target="_blank" rel="noopener">UKERC, The Price of Power</a>, Nov 2025</p>
+        </li>
+      </ol>
+    </section>
+
+    <!-- 5. THE FIX -->
+    <section class="fix" id="fix">
+      <p class="label mono">04 / The fix</p>
+      <h2 class="fix-title">Cut the cord <span class="nowrap">between gas</span> and <span class="wind-word">clean&nbsp;power.</span></h2>
+      <div class="cord" aria-hidden="true">
+        <svg viewBox="0 0 800 80" preserveAspectRatio="none">
+          <path class="cord-left" d="M0 40 C 120 10, 240 70, 380 40" />
+          <path class="cord-right" d="M420 40 C 560 10, 680 70, 800 40" />
+        </svg>
+      </div>
+      <div class="fix-cols">
+        <p>This system was built in 1990 for a grid run on coal and gas. Renewables cost a lot to build but almost nothing to run, so pricing them like a gas plant makes no sense. The grid changed. The rules didn't.</p>
+        <p>In 2025 the government reviewed the market and chose to keep marginal pricing. We think that was the wrong call. Its 2026 plans offer existing wind and solar farms fixed-price contracts, but they are voluntary, still out for consultation, and not yet law.</p>
+        <p>We want electricity from renewables priced on what it actually costs, not on what gas costs. The more wind and solar we build, the more of that saving should reach your bill. Right now, the link to gas stops it.</p>
+      </div>
+    </section>
+
+    <!-- 6. ACT -->
+    <section class="act" id="act">
+      <p class="label mono">05 / Take action</p>
+      <h2>Two minutes. <span class="nowrap">Two things.</span></h2>
+
+      <div class="act-grid">
+        <div class="act-block mp">
+          <h3><span class="step-num mono">A</span> Write to your MP</h3>
+          <p>Enter your postcode. We'll find your MP and give you a letter you can edit before you send it.</p>
+          <form class="mp-form" novalidate>
+            <label for="postcode" class="mono">Postcode</label>
+            <div class="field-row">
+              <input id="postcode" name="postcode" autocomplete="postal-code" placeholder="e.g. SW1A 0AA" required>
+              <button type="submit">Find my MP</button>
+            </div>
+            <p class="form-msg mono" aria-live="polite"></p>
+          </form>
+          <div class="letter" hidden>
+            <p class="mp-found"></p>
+            <label for="letter-body" class="mono">Your letter</label>
+            <textarea id="letter-body" rows="12"></textarea>
+            <div class="letter-actions">
+              <a class="btn send-mail" href="#">Open in my email</a>
+              <button type="button" class="btn ghost copy-letter">Copy letter</button>
+            </div>
+            <p class="small">Tip: MPs give more weight to letters in your own words. Add a line about how your bills have affected you, and include your full address so they know you're a constituent.</p>
+          </div>
+        </div>
+
+        <div class="act-block join">
+          <h3><span class="step-num mono">B</span> Join the campaign</h3>
+          <p>Become a member and we'll keep you posted: new evidence, votes to watch, and when to turn up the pressure.</p>
+          <form class="join-form" novalidate>
+            <label for="j-name" class="mono">First name</label>
+            <input id="j-name" name="name" autocomplete="given-name">
+            <label for="j-email" class="mono">Email</label>
+            <input id="j-email" name="email" type="email" autocomplete="email" required>
+            <label class="check"><input type="checkbox" name="consent" required> <span>Email me campaign updates. I can unsubscribe at any time.</span></label>
+            <button type="submit">Become a member</button>
+            <p class="form-msg mono" aria-live="polite"></p>
+          </form>
+        </div>
+      </div>
+
+      <div class="share">
+        <p class="mono">Pass it on</p>
+        <button type="button" class="btn ghost share-btn">Share this page</button>
+      </div>
+    </section>
+  </main>
+
+  <footer class="footer">
+    <p class="wordmark">End<span>Marginal</span>Pricing</p>
+    <div class="sources">
+      <p class="mono">Sources</p>
+      <ul>
+        <li>Live generation mix: <a href="https://carbonintensity.org.uk/" target="_blank" rel="noopener">NESO Carbon Intensity API</a>, updated every half hour.</li>
+        <li>Gas setting the price "around 90% of the time in the early 2020s, to around 60% today", and the 2026 wholesale contract plans: <a href="https://www.gov.uk/government/news/decisive-action-to-break-influence-of-gas-on-electricity-prices" target="_blank" rel="noopener">gov.uk</a> (Apr 2026).</li>
+        <li>Gas making about a third of electricity: UKERC 2025 review, reported by <a href="https://www.carbonbrief.org/expensive-gas-still-biggest-driver-of-high-uk-electricity-bills-says-ukerc/" target="_blank" rel="noopener">Carbon Brief</a> (28 Jan 2026).</li>
+        <li>2025 decision to keep a single national price: <a href="https://www.gov.uk/government/news/government-sets-out-reforms-to-create-a-fair-secure-affordable-and-efficient-electricity-system" target="_blank" rel="noopener">gov.uk</a> (Jul 2025).</li>
+        <li>£112 of the bill rise since 2021 due to gas-driven wholesale prices: <a href="https://ukerc.ac.uk/publications/the-price-of-power-wholesale-market-price-formation-policy-costs-and-domestic-electricity-bills-in-britain/" target="_blank" rel="noopener">UKERC, The Price of Power</a> (Nov 2025).</li>
+        <li>MP lookup: <a href="https://members-api.parliament.uk/" target="_blank" rel="noopener">UK Parliament Members API</a>.</li>
+      </ul>
+    </div>
+    <p class="small mono">An independent campaign. Not affiliated with any party or energy company.</p>
+  </footer>
+
+  <script src="assets/main.js" defer></script>
+</body>
+</html>
