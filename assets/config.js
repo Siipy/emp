@@ -3,6 +3,6 @@
    join_campaign() and leave_campaign() (see supabase/schema.sql).
    Never put the secret or service_role key here. */
 window.EMP_CONFIG = {
-  supabaseUrl: "",   // e.g. "https://abcdefgh.supabase.co"
+  supabaseUrl: "https://qcpxvlskszgglzvrxdsz.supabase.co",
   supabaseKey: ""    // publishable key, "sb_publishable_..." (or the legacy anon key)
 };
