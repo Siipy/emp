@@ -7,7 +7,9 @@ Plain static site for GitHub Pages: no build step, no dependencies.
 ```
 index.html          the homepage
 assets/style.css    styles
-assets/main.js      live mix, merit-order animation, MP lookup, sign-up stub
+assets/main.js      live mix, merit-order animation, MP lookup, sign-up form
+privacy.html        privacy policy
+unsubscribe.html    unsubscribe / delete
 ```
 
 ## Run locally
@@ -22,7 +24,35 @@ Then open http://localhost:8000.
 
 - **Live generation mix:** [NESO Carbon Intensity API](https://carbonintensity.org.uk/) (`/generation`), refreshed every 5 minutes. If it can't be reached, the page shows an example mix and says so.
 - **Find your MP:** [UK Parliament Members API](https://members-api.parliament.uk/). Falls back to a WriteToThem link.
-- **Membership:** the form validates but doesn't save anything yet. Hook it up to Supabase in `assets/main.js` (search for `TODO`).
+- **Membership:** saved to Supabase. See "Membership" below.
+
+## Membership
+
+```
+supabase/schema.sql   shared members table (one list per campaign) + the only two functions sites may call
+assets/config.js      Supabase project URL, publishable key and campaign slug (public by design)
+assets/supabase.js    tiny fetch client, no library
+privacy.html          privacy policy
+unsubscribe.html      one-click unsubscribe that deletes the member's record
+```
+
+**Setup, once:** in Supabase open SQL Editor, paste `supabase/schema.sql`, Run. Then put the Project URL and publishable key in `assets/config.js`. Until both are set, the form says sign-ups open soon and saves nothing.
+
+**How it's locked down:** row-level security is on with no policies, and the public key has no table access at all. It can only call `join_campaign` (adds a member; silently ignores duplicates so it never reveals who has signed up) and `leave_campaign` (deletes the member holding a secret unsubscribe token). Never put the secret / service_role key in this repo.
+
+**Shared with other campaigns:** one Supabase project holds every campaign's list. Each row has a `campaign` (this site is `end-marginal-pricing`); someone on two lists has two rows, each with its own consent and unsubscribe token. To add a campaign, add it to the `insert into public.campaigns` lines at the bottom of `schema.sql` and re-run it.
+
+**Seeing the list:** Supabase dashboard → Table Editor → `members`, filter `campaign` = `end-marginal-pricing`. Export to CSV from there.
+
+**Sending emails:** import the CSV into your mailing tool including the `unsubscribe_token` column, and put this link in every email:
+
+```
+https://endmarginalpricing.org/unsubscribe.html?t=<that member's unsubscribe_token>
+```
+
+Clicking it and pressing the button deletes the member from Supabase. Also remove them from the mailing tool (most tools handle their own unsubscribe link too; use both, and delete anyone who unsubscribes in the tool from Supabase).
+
+**Privacy and imprint:** `privacy.html` must stay true. If you add analytics, cookies, a new supplier or new fields, update it first.
 
 ## Publishing
 

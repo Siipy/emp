@@ -303,6 +303,25 @@ button:active, .btn:active { transform: translateY(1px); }
 .sources ul { margin: 0 0 30px; padding-left: 1.1em; font-size: .85em; color: var(--ink-2); max-width: 60em; }
 .sources li { margin-bottom: 6px; }
 
+.hp { position: absolute; left: -9999px; width: 1px; height: 1px; overflow: hidden; }
+.form-note { margin: 14px 0 0; font-size: 14px; }
+.imprint { margin-top: 10px; }
+button:disabled { opacity: .6; cursor: wait; }
+
+/* ---------- Text pages (privacy, unsubscribe) ---------- */
+.doc { padding: 140px var(--gutter) 80px calc(var(--gutter) + var(--rail)); max-width: calc(46em + var(--rail) + 2 * var(--gutter)); position: relative; z-index: 2; }
+.doc h1 { font-size: clamp(44px, 7vw, 96px); margin: 0 0 24px; }
+.doc h2 { font-size: clamp(26px, 3vw, 38px); max-width: none; margin: 2.2em 0 .5em; }
+.doc p, .doc li { color: var(--ink-2); }
+.doc ul { padding-left: 1.1em; }
+.doc li { margin-bottom: 6px; }
+.doc strong { color: var(--ink); }
+.doc table { border-collapse: collapse; width: 100%; font-size: .9em; margin: 1em 0; }
+.doc th, .doc td { text-align: left; vertical-align: top; padding: 10px 12px 10px 0; border-bottom: 1px solid var(--rule); }
+.doc th { font-family: var(--f-mono); font-size: .72em; text-transform: uppercase; letter-spacing: .06em; color: var(--ink-3); font-weight: 400; }
+.doc .updated { color: var(--ink-3); }
+.doc .actions { margin: 26px 0 10px; }
+
 /* ---------- Motion preferences ---------- */
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after { animation: none !important; transition: none !important; }
