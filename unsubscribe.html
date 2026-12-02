@@ -1,0 +1,69 @@
+<!doctype html>
+<html lang="en-GB">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Unsubscribe · End Marginal Pricing</title>
+  <meta name="description" content="Leave the End Marginal Pricing mailing list.">
+  <meta name="theme-color" content="#f1ece2">
+  <link rel="icon" href="assets/icons/favicon.svg" type="image/svg+xml">
+  <link rel="icon" href="assets/icons/favicon-32.png" type="image/png" sizes="32x32">
+  <link rel="icon" href="assets/icons/favicon-16.png" type="image/png" sizes="16x16">
+  <link rel="apple-touch-icon" href="assets/icons/apple-touch-icon.png">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Big+Shoulders+Display:wght@500;700;900&family=Newsreader:ital,opsz,wght@0,6..72,400;0,6..72,600;1,6..72,400&family=JetBrains+Mono:wght@400;600&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="assets/style.css">
+</head>
+<body>
+  <div class="grain" aria-hidden="true"></div>
+  <header class="masthead">
+    <a href="./" class="wordmark">End<span>Marginal</span>Pricing</a>
+    <nav>
+      <a href="./#act" class="nav-cta">Take action</a>
+    </nav>
+  </header>
+
+  <main class="doc">
+    <p class="label mono">Unsubscribe</p>
+    <h1>Leave the list.</h1>
+    <div class="unsub" hidden>
+      <p>This will stop our emails and permanently delete your email address and name from the End Marginal Pricing member list. Any other campaign you've joined isn't affected.</p>
+      <p class="actions"><button type="button" class="leave-btn">Unsubscribe and delete my details</button></p>
+    </div>
+    <p class="form-msg mono unsub-msg" aria-live="polite"></p>
+    <p class="small">Changed your mind later? You can always <a href="./#act">sign up again</a>. Questions: <a href="mailto:privacy@endmarginalpricing.org">privacy@endmarginalpricing.org</a> · <a href="privacy.html">Privacy policy</a></p>
+  </main>
+  <footer class="footer">
+    <p class="small mono">An independent campaign. Not affiliated with any party or energy company.</p>
+    <p class="small mono imprint">Published by End Marginal Pricing. Contact: <a href="mailto:privacy@endmarginalpricing.org">privacy@endmarginalpricing.org</a> · <a href="privacy.html">Privacy policy</a></p>
+  </footer>
+
+  <script src="assets/config.js"></script>
+  <script src="assets/supabase.js"></script>
+  <script>
+  (function () {
+    const box = document.querySelector(".unsub"), msg = document.querySelector(".unsub-msg"), btn = document.querySelector(".leave-btn");
+    const token = new URLSearchParams(location.search).get("t") || "";
+    const say = (text, cls) => { msg.textContent = text; msg.className = "form-msg mono unsub-msg " + (cls || ""); };
+    if (!/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(token)) {
+      say("Please use the unsubscribe link from one of our emails, or email us and we'll remove you by hand.", "err");
+      return;
+    }
+    // Deleting needs a click, so email security scanners that open links can't unsubscribe people by accident.
+    box.hidden = false;
+    btn.addEventListener("click", async () => {
+      btn.disabled = true; say("Removing you…");
+      try {
+        const removed = await window.empDb.leave(token);
+        box.hidden = true;
+        say(removed ? "Done. You're unsubscribed and your details have been deleted." : "You're not on our list, so there's nothing to delete. You won't hear from us.", "ok");
+      } catch (_) {
+        btn.disabled = false;
+        say("Something went wrong. Please try again, or email us and we'll remove you by hand.", "err");
+      }
+    });
+  })();
+  </script>
+</body>
+</html>
