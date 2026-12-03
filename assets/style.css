@@ -83,8 +83,13 @@ section { padding: clamp(80px, 14vh, 160px) var(--gutter) clamp(80px, 14vh, 160p
   backdrop-filter: blur(6px);
   border-bottom: 1px solid var(--rule);
 }
-.wordmark { font-family: var(--f-display); font-weight: 900; font-size: 22px; text-transform: uppercase; text-decoration: none; letter-spacing: .01em; }
-.wordmark span { color: var(--gas); }
+/* Wordmark: The Cut. The orange gas slice is cut off the mark and slides away on hover. */
+.wordmark { display: inline-flex; align-items: center; gap: 10px; font-family: "Archivo Black", "Arial Black", sans-serif; font-size: 15px; line-height: 1; text-transform: uppercase; text-decoration: none; letter-spacing: -.005em; white-space: nowrap; }
+.wordmark:hover { color: var(--ink); }
+.wm-mark { width: 26px; height: 26px; flex: none; overflow: visible; }
+.wm-slice { transition: transform .45s var(--ease); }
+.wordmark:hover .wm-slice { transform: translate(-1.5px, 4px); }
+@media (max-width: 420px) { .wordmark { font-size: 13px; gap: 8px; } .wm-mark { width: 22px; height: 22px; } }
 .masthead nav { display: flex; align-items: center; gap: clamp(10px, 2vw, 28px); font-family: var(--f-mono); font-size: 13px; }
 .masthead nav a { text-decoration: none; line-height: 1.2; }
 .masthead nav a:not(.nav-cta) { padding: 6px 0; }
@@ -341,7 +346,18 @@ button:active, .btn:active { transform: translateY(1px); }
 
 /* ---------- Footer ---------- */
 .footer { border-top: 1.5px solid var(--ink); padding: 60px var(--gutter) 40px calc(var(--gutter) + var(--rail)); }
-.footer .wordmark { font-size: clamp(40px, 7vw, 96px); margin: 0 0 30px; line-height: .9; }
+.footer-wm { display: block; width: clamp(220px, 42vw, 520px); height: auto; margin: 0 0 36px; overflow: visible; }
+.fwm-split { animation: fwm-split 7s cubic-bezier(.7, 0, .15, 1) infinite; }
+@keyframes fwm-split { 0%, 10% { transform: translate(0, 0); } 22%, 86% { transform: translate(-7px, 16px); } 96%, 100% { transform: translate(0, 0); } }
+
+/* Icons (The Cut set, drawn on a 48 grid) */
+.sprite { position: absolute; width: 0; height: 0; overflow: hidden; }
+.ico { width: 1.9em; height: 1.9em; flex: none; vertical-align: middle; }
+.label .ico { color: var(--ink); width: 22px; height: 22px; margin: -4px 10px 0 0; }
+.fix .label .ico { color: var(--paper); }
+.ico-lg { display: block; width: 44px; height: 44px; color: var(--ink); margin-bottom: 14px; }
+.share-btn { display: inline-flex; align-items: center; gap: 10px; }
+.share-btn .ico { width: 18px; height: 18px; }
 .sources p { text-transform: uppercase; letter-spacing: .08em; color: var(--ink-3); margin: 0 0 8px; }
 .sources ul { margin: 0 0 30px; padding-left: 1.1em; font-size: .85em; color: var(--ink-2); max-width: 60em; }
 .sources li { margin-bottom: 6px; }
