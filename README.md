@@ -10,6 +10,7 @@ assets/style.css    styles
 assets/main.js      live mix, merit-order animation, MP lookup, sign-up form
 privacy.html        privacy policy
 unsubscribe.html    unsubscribe / delete
+admin/              private admin dashboard (see Membership)
 ```
 
 ## Run locally
@@ -44,13 +45,17 @@ unsubscribe.html      one-click unsubscribe that deletes the member's record
 
 **Seeing the list:** Supabase dashboard → Table Editor → `members`, filter `campaign` = `end-marginal-pricing`. Export to CSV from there.
 
-**Sending emails:** import the CSV into your mailing tool including the `unsubscribe_token` column, and put this link in every email:
+**Sending emails and the privacy inbox:** use the admin dashboard at `/admin/` (both campaigns). One-time setup: [`supabase/EMAIL-SETUP.md`](supabase/EMAIL-SETUP.md).
 
 ```
-https://endmarginalpricing.org/unsubscribe.html?t=<that member's unsubscribe_token>
+admin/index.html                    the dashboard (login, members, write/preview/test/send, sent log, inbox)
+supabase/admin.sql                  admin allowlist, send log, inbox tables (run after schema.sql)
+supabase/functions/admin-email      preview, test send, send to list, reply (holds the Resend key)
+supabase/functions/inbound-email    Resend webhook: stores, forwards and acknowledges every email received
+supabase/functions/unsubscribe      one-click unsubscribe for the List-Unsubscribe header
 ```
 
-Clicking it and pressing the button deletes the member from Supabase. Also remove them from the mailing tool (most tools handle their own unsubscribe link too; use both, and delete anyone who unsubscribes in the tool from Supabase).
+Every email carries the member's link to `unsubscribe.html?t=<unsubscribe_token>` and a one-click List-Unsubscribe header; both delete the member.
 
 **Privacy and imprint:** `privacy.html` must stay true. If you add analytics, cookies, a new supplier or new fields, update it first.
 

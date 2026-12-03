@@ -1,0 +1,14 @@
+# Only used if you deploy with the Supabase CLI (supabase functions deploy).
+# These functions check the caller themselves, so the platform's JWT check is off:
+#   admin-email   verifies your login and the admins table inside the function
+#   inbound-email verifies Resend's webhook signature
+#   unsubscribe   is public by design (one-click unsubscribe from mail providers)
+
+[functions.admin-email]
+verify_jwt = false
+
+[functions.inbound-email]
+verify_jwt = false
+
+[functions.unsubscribe]
+verify_jwt = false
