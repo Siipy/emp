@@ -69,6 +69,11 @@ th{font-size:12px;text-transform:uppercase;letter-spacing:.04em;color:var(--ink2
 pre.plain{white-space:pre-wrap;font:14px/1.55 system-ui,sans-serif;background:var(--soft);padding:12px;border-radius:8px;margin:0;max-height:420px;overflow:auto}
 dialog{border:1px solid var(--line);border-radius:12px;background:var(--panel);color:var(--ink);max-width:460px;width:calc(100% - 32px);padding:22px}
 dialog::backdrop{background:rgba(0,0,0,.45)}
+.ctry{width:190px;padding:4px 6px;font-size:13px}
+.ctry.saved{outline:2px solid var(--ok);outline-offset:-1px}
+.cbars{display:grid;grid-template-columns:minmax(0,180px) minmax(0,1fr) auto;gap:6px 12px;align-items:center;font-size:14px}
+.cbars .bar{height:10px;border-radius:5px;background:var(--fe);min-width:2px}
+.cbars .n{font-variant-numeric:tabular-nums;color:var(--ink2);text-align:right}
 .progress{height:8px;background:var(--soft);border-radius:4px;overflow:hidden;margin:10px 0}
 .progress span{display:block;height:100%;background:var(--accent);width:0;transition:width .4s}
 </style>
@@ -106,6 +111,10 @@ dialog::backdrop{background:rgba(0,0,0,.45)}
   <section data-view="overview">
     <div class="grid g2" id="overviewCards"></div>
     <div class="card" style="margin-top:16px">
+      <div class="row" style="justify-content:space-between;margin-bottom:12px"><h3 style="margin:0">Where members are from</h3><select id="oCountryCampaign" style="width:auto"></select></div>
+      <div id="countryBreakdown" class="muted">Loading…</div>
+    </div>
+    <div class="card" style="margin-top:16px">
       <h3>Privacy requests</h3>
       <div id="privacySummary" class="muted">Loading…</div>
     </div>
@@ -120,7 +129,7 @@ dialog::backdrop{background:rgba(0,0,0,.45)}
         <button class="btn" id="mExport">Download CSV</button>
       </div>
       <p class="muted small" id="mCount"></p>
-      <div class="tablewrap"><table><thead><tr><th>Email</th><th>First name</th><th>Joined</th><th>Welcome</th><th></th></tr></thead><tbody id="mBody"></tbody></table></div>
+      <div class="tablewrap"><table><thead><tr><th>Email</th><th>First name</th><th>Country</th><th>Joined</th><th>Welcome</th><th></th></tr></thead><tbody id="mBody"></tbody></table></div>
       <div class="row" style="margin-top:12px"><button class="btn hidden" id="mMore">Load more</button></div>
     </div>
   </section>
@@ -328,9 +337,52 @@ dialog::backdrop{background:rgba(0,0,0,.45)}
   $("#signOut").addEventListener("click", signOut);
 
   // Fill campaign pickers
-  for (const sel of ["#mCampaign", "#cCampaign", "#wCampaign"]) {
+  for (const sel of ["#mCampaign", "#cCampaign", "#wCampaign", "#oCountryCampaign"]) {
     $(sel).innerHTML = CAMPAIGNS.map(c => `<option value="${c.slug}">${esc(c.name)}</option>`).join("");
   }
+
+  $("#oCountryCampaign").value = "federalise-europe";
+
+  // ── Countries ─────────────────────────────────────────────────────────────────
+  // ISO 3166-1 alpha-2 codes; names come from the browser. EU members are listed first.
+  const EU = "AT BE BG HR CY CZ DK EE FI FR DE GR HU IE IT LV LT LU MT NL PL PT RO SK SI ES SE".split(" ");
+  const ALL = ("AD AE AF AG AI AL AM AO AQ AR AS AT AU AW AX AZ BA BB BD BE BF BG BH BI BJ BL BM BN BO BQ BR BS BT BV BW BY BZ CA CC CD CF CG CH CI CK CL CM CN CO CR CU CV CW CX CY CZ " +
+    "DE DJ DK DM DO DZ EC EE EG EH ER ES ET FI FJ FK FM FO FR GA GB GD GE GF GG GH GI GL GM GN GP GQ GR GS GT GU GW GY HK HM HN HR HT HU ID IE IL IM IN IO IQ IR IS IT JE JM JO JP " +
+    "KE KG KH KI KM KN KP KR KW KY KZ LA LB LC LI LK LR LS LT LU LV LY MA MC MD ME MF MG MH MK ML MM MN MO MP MQ MR MS MT MU MV MW MX MY MZ NA NC NE NF NG NI NL NO NP NR NU NZ " +
+    "OM PA PE PF PG PH PK PL PM PN PR PS PT PW PY QA RE RO RS RU RW SA SB SC SD SE SG SH SI SJ SK SL SM SN SO SR SS ST SV SX SY SZ TC TD TF TG TH TJ TK TL TM TN TO TR TT TV TW TZ " +
+    "UA UG UM US UY UZ VA VC VE VG VI VN VU WF WS XK YE YT ZA ZM ZW").split(" ");
+  let dn = null; try { dn = new Intl.DisplayNames(["en-GB"], { type: "region" }); } catch (_) {}
+  const cnName = c => { if (!c) return "Not known"; if (c === "XK") return "Kosovo"; try { return (dn && dn.of(c)) || c; } catch (_) { return c; } };
+  const byName = (a, b) => cnName(a).localeCompare(cnName(b), "en-GB");
+  const EU_SORTED = EU.slice().sort(byName), REST_SORTED = ALL.filter(c => !EU.includes(c)).sort(byName);
+  const opt = (c, sel) => `<option value="${c}"${c === sel ? " selected" : ""}>${esc(cnName(c))}</option>`;
+  function countrySelect(r) {
+    const cur = r.country || "";
+    const extra = cur && !ALL.includes(cur) ? opt(cur, cur) : "";
+    return `<select class="ctry" data-ctry="${r.id}" aria-label="Country for ${esc(r.email)}" title="${r.country_source === "admin" ? "Set by hand" : r.country_source === "signup" ? "Worked out at sign-up" : ""}">
+      <option value=""${cur ? "" : " selected"}>Not known</option>${extra}
+      <optgroup label="EU">${EU_SORTED.map(c => opt(c, cur)).join("")}</optgroup>
+      <optgroup label="Everywhere else">${REST_SORTED.map(c => opt(c, cur)).join("")}</optgroup></select>`;
+  }
+
+  async function loadCountries() {
+    const box = $("#countryBreakdown");
+    let rows;
+    try { rows = await rest("rpc/member_countries", { method: "POST", body: { p_campaign: $("#oCountryCampaign").value } }); }
+    catch (e) {
+      if (/member_countries|function/i.test(e.message)) { box.textContent = "Run supabase/country.sql in the Supabase SQL Editor to switch this on."; return; }
+      throw e;
+    }
+    const total = rows.reduce((n, r) => n + Number(r.members), 0);
+    if (!total) { box.textContent = "No members yet."; return; }
+    const known = rows.filter(r => r.country), unknown = rows.filter(r => !r.country).reduce((n, r) => n + Number(r.members), 0);
+    const max = Math.max(1, ...known.map(r => Number(r.members)));
+    const pct = n => Math.round(n / total * 100);
+    box.className = "";
+    box.innerHTML = (known.length ? `<div class="cbars">${known.map(r => `<div>${esc(cnName(r.country))}</div><div><div class="bar" style="width:${Number(r.members) / max * 100}%"></div></div><div class="n">${Number(r.members).toLocaleString("en-GB")} · ${pct(r.members)}%</div>`).join("")}</div>` : "")
+      + `<p class="muted small" style="margin:12px 0 0">${known.length} ${known.length === 1 ? "country" : "countries"}${unknown ? ` · ${unknown.toLocaleString("en-GB")} member${unknown === 1 ? "" : "s"} with no country (joined before this started, or the country couldn't be worked out). You can set them by hand in Members.` : ""}</p>`;
+  }
+  $("#oCountryCampaign").addEventListener("change", () => loadCountries().catch(err));
 
   // ── Overview ──────────────────────────────────────────────────────────────────
   loaders.overview = async () => {
@@ -342,6 +394,7 @@ dialog::backdrop{background:rgba(0,0,0,.45)}
         <div class="stat">${all.toLocaleString("en-GB")}</div><p class="muted small" style="margin:6px 0 0">members · +${w} this week · +${m} in 30 days</p></div>`;
     }));
     $("#overviewCards").innerHTML = cards.join("");
+    loadCountries().catch(err);
     const open = await rest(`inbound_emails?select=id,due_at,status&is_privacy=eq.true&status=in.(new,in_progress)&order=due_at.asc`);
     const overdue = open.filter(r => new Date(r.due_at) < new Date()).length;
     $("#privacySummary").innerHTML = open.length
@@ -357,7 +410,7 @@ dialog::backdrop{background:rgba(0,0,0,.45)}
   }
 
   // ── Members ───────────────────────────────────────────────────────────────────
-  let mOffset = 0, welcomeCols = true; const PAGE = 200;
+  let mOffset = 0, welcomeCols = true, countryCols = true; const PAGE = 200;
   function mFilter() {
     const q = $("#mSearch").value.trim().replace(/[,()*]/g, " ").trim();
     return `campaign=eq.${$("#mCampaign").value}` + (q ? `&or=(email.ilike.*${encodeURIComponent(q)}*,first_name.ilike.*${encodeURIComponent(q)}*)` : "");
@@ -366,10 +419,10 @@ dialog::backdrop{background:rgba(0,0,0,.45)}
     if (reset) { mOffset = 0; $("#mBody").innerHTML = ""; }
     const f = mFilter();
     const [rows, total] = await Promise.all([
-      rest(`members?select=id,email,first_name,created_at${welcomeCols ? ",welcome_status,welcome_error" : ""}&${f}&order=created_at.desc&offset=${mOffset}&limit=${PAGE}`), reset ? count("members", f) : null]);
+      rest(`members?select=id,email,first_name,created_at${countryCols ? ",country,country_source" : ""}${welcomeCols ? ",welcome_status,welcome_error" : ""}&${f}&order=created_at.desc&offset=${mOffset}&limit=${PAGE}`), reset ? count("members", f) : null]);
     if (total !== null) $("#mCount").textContent = `${total.toLocaleString("en-GB")} member${total === 1 ? "" : "s"}`;
     $("#mBody").insertAdjacentHTML("beforeend", rows.map(r =>
-      `<tr><td>${esc(r.email)}</td><td>${esc(r.first_name)}</td><td class="muted">${fmtDay(r.created_at)}</td><td>${welcomePill(r)}</td>
+      `<tr><td>${esc(r.email)}</td><td>${esc(r.first_name)}</td><td>${countryCols ? countrySelect(r) : `<span class="muted small">—</span>`}</td><td class="muted">${fmtDay(r.created_at)}</td><td>${welcomePill(r)}</td>
        <td><button class="btn danger small" data-del="${r.id}" data-email="${esc(r.email)}">Delete</button></td></tr>`).join(""));
     mOffset += rows.length;
     $("#mMore").classList.toggle("hidden", rows.length < PAGE);
@@ -384,8 +437,20 @@ dialog::backdrop{background:rgba(0,0,0,.45)}
   }
   loaders.members = () => loadMembers(true).catch(e => {
     // Before welcome.sql is run the welcome columns don't exist yet.
-    if (/welcome_/.test(e.message)) { welcomeCols = false; return loadMembers(true); }
+    if (/welcome_/.test(e.message)) { welcomeCols = false; return loaders.members(); }
+    // Before country.sql is run the country columns don't exist yet.
+    if (/country/.test(e.message) && countryCols) { countryCols = false; return loaders.members(); }
     throw e;
+  });
+  $("#mBody").addEventListener("change", async e => {
+    const s = e.target.closest("[data-ctry]"); if (!s) return;
+    const country = s.value || null;
+    s.disabled = true; s.classList.remove("saved");
+    try {
+      const done = await rest(`members?id=eq.${s.dataset.ctry}&select=id`, { method: "PATCH", prefer: "return=representation", body: { country, country_source: country ? "admin" : null } });
+      if (!done || !done.length) throw new Error("Couldn't save the country. Has country.sql been run in Supabase?");
+      s.title = country ? "Set by hand" : ""; s.classList.add("saved"); setTimeout(() => s.classList.remove("saved"), 1200);
+    } catch (x) { err(x); } finally { s.disabled = false; }
   });
   $("#mCampaign").addEventListener("change", () => loadMembers(true).catch(err));
   let st; $("#mSearch").addEventListener("input", () => { clearTimeout(st); st = setTimeout(() => loadMembers(true).catch(err), 300); });
@@ -402,11 +467,11 @@ dialog::backdrop{background:rgba(0,0,0,.45)}
     try {
       let all = [];
       for (let o = 0; ; o += 1000) {
-        const page = await rest(`members?select=email,first_name,created_at,consented_at,consent_text&campaign=eq.${$("#mCampaign").value}&order=created_at.asc&offset=${o}&limit=1000`);
+        const page = await rest(`members?select=email,first_name,${countryCols ? "country," : ""}created_at,consented_at,consent_text&campaign=eq.${$("#mCampaign").value}&order=created_at.asc&offset=${o}&limit=1000`);
         all = all.concat(page); if (page.length < 1000) break;
       }
       const cell = v => `"${String(v ?? "").replace(/"/g, '""')}"`;
-      const csv = ["email,first_name,joined,consented_at,consent_text", ...all.map(r => [r.email, r.first_name, r.created_at, r.consented_at, r.consent_text].map(cell).join(","))].join("\n");
+      const csv = ["email,first_name,country,joined,consented_at,consent_text", ...all.map(r => [r.email, r.first_name, r.country, r.created_at, r.consented_at, r.consent_text].map(cell).join(","))].join("\n");
       const a = document.createElement("a");
       a.href = URL.createObjectURL(new Blob([csv], { type: "text/csv" }));
       a.download = `${$("#mCampaign").value}-members-${new Date().toISOString().slice(0, 10)}.csv`;
