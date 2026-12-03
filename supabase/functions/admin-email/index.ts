@@ -1,0 +1,331 @@
+// admin-email: everything the admin dashboard does that needs the Resend key.
+//
+//   POST { action: "preview",   campaign, subject, preheader, body }            → { html }
+//   POST { action: "test",      campaign, subject, preheader, body }            → sends to you only
+//   POST { action: "broadcast", campaign, subject, preheader, body,
+//          client_key, confirm_count }                                         → { send_id }
+//   POST { action: "reply",     inbound_id, body }                              → replies to an inbound email
+//
+// Every request must carry the signed-in user's access token (Authorization: Bearer …),
+// and that user must be listed in public.admins. Nothing here trusts the web page.
+//
+// Secrets (Dashboard → Edge Functions → Secrets): RESEND_API_KEY
+// Single file on purpose, so it can be pasted into the Supabase dashboard editor.
+
+declare const EdgeRuntime: { waitUntil(p: Promise<unknown>): void } | undefined;
+
+// ── Campaigns ──────────────────────────────────────────────────────────────────────
+type Brand = {
+  name: string; site: string; from: string; replyTo: string; privacy: string; icon: string;
+  bg: string; card: string; ink: string; muted: string; link: string; accent: string; accentInk: string; rule: string;
+  headFont: string; bodyFont: string; headBg: string; headInk: string; signoff: string;
+};
+const BRANDS: Record<string, Brand> = {
+  "end-marginal-pricing": {
+    name: "End Marginal Pricing", site: "endmarginalpricing.org",
+    from: "End Marginal Pricing <hello@endmarginalpricing.org>", replyTo: "hello@endmarginalpricing.org",
+    privacy: "privacy@endmarginalpricing.org",
+    icon: "https://endmarginalpricing.org/assets/icons/apple-touch-icon.png",
+    bg: "#f1ece2", card: "#fbf8f2", ink: "#16140f", muted: "#4a463d", link: "#1f7a4a", accent: "#1f7a4a", accentInk: "#ffffff", rule: "#cfc6b4",
+    headFont: "'Arial Narrow', 'Helvetica Neue', Arial, sans-serif", bodyFont: "Georgia, 'Times New Roman', serif",
+    headBg: "#16140f", headInk: "#f1ece2", signoff: "Cut the link. Cut the bills.",
+  },
+  "federalise-europe": {
+    name: "Federalise Europe", site: "federalise.eu",
+    from: "Federalise Europe <hello@federalise.eu>", replyTo: "hello@federalise.eu",
+    privacy: "privacy@federalise.eu",
+    icon: "https://federalise.eu/assets/icons/apple-touch-icon.png",
+    bg: "#00174D", card: "#ffffff", ink: "#001A57", muted: "#3d4a6b", link: "#003399", accent: "#FFCC00", accentInk: "#001A57", rule: "#d6dcea",
+    headFont: "'Helvetica Neue', Arial, sans-serif", bodyFont: "'Helvetica Neue', Arial, sans-serif",
+    headBg: "#003399", headInk: "#ffffff", signoff: "One union. Finish it.",
+  },
+};
+
+// ── Small helpers ──────────────────────────────────────────────────────────────────
+const CORS = {
+  "Access-Control-Allow-Origin": "*",
+  "Access-Control-Allow-Headers": "authorization, content-type, apikey, x-client-info",
+  "Access-Control-Allow-Methods": "POST, OPTIONS",
+};
+const json = (body: unknown, status = 200) =>
+  new Response(JSON.stringify(body), { status, headers: { ...CORS, "Content-Type": "application/json" } });
+
+const SUPABASE_URL = Deno.env.get("SUPABASE_URL")!.replace(/\/$/, "");
+function secretKey(): string {
+  try { const k = JSON.parse(Deno.env.get("SUPABASE_SECRET_KEYS") || "{}").default; if (k) return k; } catch { /* fall through */ }
+  return Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!;
+}
+function dbHeaders(extra: Record<string, string> = {}) {
+  const k = secretKey();
+  const h: Record<string, string> = { apikey: k, "Content-Type": "application/json", ...extra };
+  if (!k.startsWith("sb_")) h.Authorization = "Bearer " + k;
+  return h;
+}
+async function db(path: string, init: RequestInit & { prefer?: string } = {}) {
+  const r = await fetch(`${SUPABASE_URL}/rest/v1/${path}`, {
+    ...init, headers: dbHeaders(init.prefer ? { Prefer: init.prefer } : {}),
+  });
+  const t = await r.text();
+  if (!r.ok) throw new Error(`db ${r.status}: ${t.slice(0, 300)}`);
+  return t ? JSON.parse(t) : null;
+}
+const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
+
+async function requireAdmin(req: Request): Promise<{ id: string; email: string }> {
+  const token = (req.headers.get("Authorization") || "").replace(/^Bearer\s+/i, "");
+  if (!token) throw new HttpError(401, "Not signed in");
+  const r = await fetch(`${SUPABASE_URL}/auth/v1/user`, { headers: { apikey: secretKey(), Authorization: "Bearer " + token } });
+  if (!r.ok) throw new HttpError(401, "Session expired. Sign in again.");
+  const user = await r.json();
+  const rows = await db(`admins?select=user_id&user_id=eq.${encodeURIComponent(user.id)}`);
+  if (!rows.length) throw new HttpError(403, "This account is not an admin.");
+  return { id: user.id, email: user.email };
+}
+class HttpError extends Error { constructor(public status: number, msg: string) { super(msg); } }
+
+// ── Markdown-lite → email HTML ─────────────────────────────────────────────────────
+const esc = (s: string) => s.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
+const unesc = (s: string) => s.replace(/&quot;/g, '"').replace(/&gt;/g, ">").replace(/&lt;/g, "<").replace(/&amp;/g, "&");
+const safeUrl = (u: string) => /^(https?:\/\/|mailto:)/i.test(u) ? u : "#";
+
+function inline(s: string, b: Brand) {
+  // s is already HTML-escaped
+  return s
+    .replace(/\[([^\]]+)\]\(([^)\s]+)\)/g, (_m, t, u) => `<a href="${esc(safeUrl(unesc(u)))}" style="color:${b.link};text-decoration:underline">${t}</a>`)
+    .replace(/\*\*([^*]+)\*\*/g, "<strong>$1</strong>")
+    .replace(/(^|[^*])\*([^*\s][^*]*)\*/g, "$1<em>$2</em>");
+}
+
+function renderBody(md: string, b: Brand) {
+  const p = `margin:0 0 18px;font-family:${b.bodyFont};font-size:17px;line-height:1.6;color:${b.ink}`;
+  const blocks = md.replace(/\r\n/g, "\n").trim().split(/\n\s*\n/);
+  return blocks.map((raw) => {
+    const blk = raw.trim();
+    const btn = blk.match(/^\[button:\s*([^\]]+)\]\(([^)\s]+)\)$/i);
+    if (btn) {
+      return `<table role="presentation" cellpadding="0" cellspacing="0" style="margin:6px 0 24px"><tr><td style="background:${b.accent};border-radius:4px">` +
+        `<a href="${esc(safeUrl(btn[2]))}" style="display:inline-block;padding:14px 26px;font-family:${b.headFont};font-size:16px;font-weight:700;letter-spacing:.02em;color:${b.accentInk};text-decoration:none">${esc(btn[1])}</a></td></tr></table>`;
+    }
+    if (/^-{3,}$/.test(blk)) return `<hr style="border:0;border-top:1px solid ${b.rule};margin:26px 0">`;
+    const e = esc(blk);
+    const h = e.match(/^(#{1,3})\s+(.*)$/s);
+    if (h) {
+      const size = h[1].length === 1 ? 28 : h[1].length === 2 ? 22 : 18;
+      return `<h${h[1].length} style="margin:8px 0 14px;font-family:${b.headFont};font-size:${size}px;line-height:1.15;font-weight:800;letter-spacing:-.01em;color:${b.ink}">${inline(h[2], b)}</h${h[1].length}>`;
+    }
+    const lines = e.split("\n");
+    if (lines.every((l) => /^\s*[-*]\s+/.test(l))) {
+      return `<ul style="margin:0 0 18px;padding-left:22px">` +
+        lines.map((l) => `<li style="${p};margin-bottom:6px">${inline(l.replace(/^\s*[-*]\s+/, ""), b)}</li>`).join("") + `</ul>`;
+    }
+    if (lines.every((l) => /^&gt;\s?/.test(l))) {
+      return `<blockquote style="margin:0 0 18px;padding:2px 0 2px 16px;border-left:3px solid ${b.accent}">` +
+        `<p style="${p};font-style:italic;margin:0">${inline(lines.map((l) => l.replace(/^&gt;\s?/, "")).join("<br>"), b)}</p></blockquote>`;
+    }
+    return `<p style="${p}">${inline(lines.join("<br>"), b)}</p>`;
+  }).join("\n");
+}
+
+function renderText(md: string) {
+  return md.replace(/\r\n/g, "\n").trim()
+    .replace(/^\[button:\s*([^\]]+)\]\(([^)\s]+)\)$/gim, "$1: $2")
+    .replace(/\[([^\]]+)\]\(([^)\s]+)\)/g, "$1 ($2)")
+    .replace(/\*\*([^*]+)\*\*/g, "$1").replace(/(^|[^*])\*([^*\s][^*]*)\*/g, "$1$2")
+    .replace(/^#{1,3}\s+/gm, "");
+}
+
+const UNSUB = "%%UNSUBSCRIBE_URL%%";
+const NAME_RE = /\{\{\s*first_name\s*(?:\|([^}]*))?\}\}/g;
+
+function renderEmail(campaign: string, subject: string, preheader: string, body: string) {
+  const b = BRANDS[campaign];
+  if (!b) throw new HttpError(400, "Unknown campaign");
+  const html = `<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="color-scheme" content="light only"><title>${esc(subject)}</title></head>
+<body style="margin:0;padding:0;background:${b.bg}">
+<div style="display:none;max-height:0;overflow:hidden;opacity:0">${esc(preheader || "")}&#8199;&#65279;&#847;&#8199;&#65279;&#847;&#8199;&#65279;&#847;</div>
+<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="background:${b.bg}"><tr><td align="center" style="padding:28px 12px">
+<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="max-width:600px">
+<tr><td style="background:${b.headBg};padding:18px 28px;border-radius:6px 6px 0 0">
+  <a href="https://${b.site}" style="text-decoration:none;color:${b.headInk}">
+  <img src="${b.icon}" width="32" height="32" alt="" style="vertical-align:middle;border-radius:6px;border:0">
+  <span style="vertical-align:middle;margin-left:10px;font-family:${b.headFont};font-size:17px;font-weight:800;letter-spacing:.04em;text-transform:uppercase;color:${b.headInk}">${esc(b.name)}</span></a>
+</td></tr>
+<tr><td style="height:5px;background:${b.accent};font-size:0;line-height:0">&nbsp;</td></tr>
+<tr><td style="background:${b.card};padding:34px 28px 18px;border-radius:0 0 6px 6px">
+${renderBody(body, b)}
+<p style="margin:26px 0 6px;font-family:${b.headFont};font-size:14px;font-weight:700;letter-spacing:.06em;text-transform:uppercase;color:${b.muted}">${esc(b.signoff)}</p>
+</td></tr>
+<tr><td style="padding:22px 28px;font-family:Arial,sans-serif;font-size:12px;line-height:1.6;color:${campaign === "federalise-europe" ? "#aab6d6" : b.muted};text-align:center">
+You're getting this because you joined ${esc(b.name)} at <a href="https://${b.site}" style="color:inherit">${b.site}</a>.<br>
+<a href="${UNSUB}" style="color:inherit;text-decoration:underline">Unsubscribe and delete my details</a> · <a href="https://${b.site}/privacy.html" style="color:inherit">Privacy policy</a> · <a href="mailto:${b.privacy}" style="color:inherit">${b.privacy}</a>
+</td></tr></table></td></tr></table></body></html>`;
+  const text = `${renderText(body)}\n\n${b.signoff}\n\n—\nYou're getting this because you joined ${b.name} at ${b.site}.\nUnsubscribe and delete your details: ${UNSUB}\nPrivacy: https://${b.site}/privacy.html`;
+  return { html, text, brand: b };
+}
+
+function personalise(s: string, firstName: string | null, unsubUrl: string, isHtml: boolean) {
+  return s.replace(NAME_RE, (_m, fallback) => {
+    const v = (firstName && firstName.trim()) || (fallback ?? "friend").trim();
+    return isHtml ? esc(v) : v;
+  }).split(UNSUB).join(isHtml ? esc(unsubUrl) : unsubUrl);
+}
+
+function unsubLinks(campaign: string, token: string) {
+  const b = BRANDS[campaign];
+  const page = `https://${b.site}/unsubscribe.html?t=${token}`;
+  const oneClick = `${SUPABASE_URL}/functions/v1/unsubscribe?t=${token}&c=${campaign}`;
+  return {
+    page,
+    headers: {
+      "List-Unsubscribe": `<${oneClick}>, <mailto:${b.privacy}?subject=unsubscribe>`,
+      "List-Unsubscribe-Post": "List-Unsubscribe=One-Click",
+    },
+  };
+}
+
+// ── Resend ─────────────────────────────────────────────────────────────────────────
+async function resend(path: string, payload: unknown, idempotencyKey?: string) {
+  const key = Deno.env.get("RESEND_API_KEY");
+  if (!key) throw new HttpError(500, "RESEND_API_KEY secret is not set");
+  for (let attempt = 0; attempt < 4; attempt++) {
+    const r = await fetch(`https://api.resend.com${path}`, {
+      method: "POST",
+      headers: { Authorization: `Bearer ${key}`, "Content-Type": "application/json", ...(idempotencyKey ? { "Idempotency-Key": idempotencyKey } : {}) },
+      body: JSON.stringify(payload),
+    });
+    const t = await r.text();
+    if (r.ok) return t ? JSON.parse(t) : null;
+    if ((r.status === 429 || r.status >= 500) && attempt < 3) { await sleep(1500 * (attempt + 1)); continue; }
+    throw new Error(`Resend ${r.status}: ${t.slice(0, 300)}`);
+  }
+}
+
+// ── Broadcast (runs in the background after the request returns) ───────────────────
+async function runBroadcast(sendId: string, campaign: string, subject: string, html: string, text: string, brand: Brand) {
+  let sent = 0, failed = 0, lastError: string | null = null;
+  try {
+    const members: { email: string; first_name: string | null; unsubscribe_token: string }[] = [];
+    for (let from = 0; ; from += 1000) {
+      const page = await db(`members?select=email,first_name,unsubscribe_token&campaign=eq.${campaign}&order=created_at.asc&offset=${from}&limit=1000`);
+      members.push(...page);
+      if (page.length < 1000) break;
+    }
+    for (let i = 0; i < members.length; i += 100) {
+      const chunk = members.slice(i, i + 100);
+      const batch = chunk.map((m) => {
+        const u = unsubLinks(campaign, m.unsubscribe_token);
+        return {
+          from: brand.from, reply_to: brand.replyTo, to: [m.email], subject,
+          html: personalise(html, m.first_name, u.page, true),
+          text: personalise(text, m.first_name, u.page, false),
+          headers: u.headers,
+        };
+      });
+      try { await resend("/emails/batch", batch, `${sendId}-${i}`); sent += chunk.length; }
+      catch (e) { failed += chunk.length; lastError = String(e); }
+      await db(`email_sends?id=eq.${sendId}`, { method: "PATCH", body: JSON.stringify({ sent, failed, error: lastError }) });
+      await sleep(600); // stay under Resend's request rate limit
+    }
+    await db(`email_sends?id=eq.${sendId}`, { method: "PATCH", body: JSON.stringify({
+      status: failed && !sent ? "failed" : "done", sent, failed, error: lastError, finished_at: new Date().toISOString(),
+    }) });
+  } catch (e) {
+    await db(`email_sends?id=eq.${sendId}`, { method: "PATCH", body: JSON.stringify({
+      status: "failed", sent, failed, error: String(e), finished_at: new Date().toISOString(),
+    }) }).catch(() => {});
+  }
+}
+
+// ── Handler ────────────────────────────────────────────────────────────────────────
+Deno.serve(async (req) => {
+  if (req.method === "OPTIONS") return new Response("ok", { headers: CORS });
+  if (req.method !== "POST") return json({ error: "POST only" }, 405);
+  try {
+    const admin = await requireAdmin(req);
+    const p = await req.json();
+    const action = String(p.action || "");
+
+    if (action === "reply") return await reply(p, admin);
+
+    const campaign = String(p.campaign || "");
+    const subject = String(p.subject || "").trim();
+    const preheader = String(p.preheader || "").trim();
+    const body = String(p.body || "");
+    const { html, text, brand } = renderEmail(campaign, subject || "(no subject)", preheader, body);
+
+    if (action === "preview") {
+      return json({ html: personalise(html, "Alex", `https://${brand.site}/unsubscribe.html?t=preview`, true) });
+    }
+    if (!subject || !body.trim()) throw new HttpError(400, "Add a subject and a message first.");
+
+    if (action === "test") {
+      const fake = `https://${brand.site}/unsubscribe.html?t=00000000-0000-0000-0000-000000000000`;
+      await resend("/emails", {
+        from: brand.from, reply_to: brand.replyTo, to: [admin.email], subject: `[TEST] ${subject}`,
+        html: personalise(html, null, fake, true), text: personalise(text, null, fake, false),
+      });
+      await db("email_sends", { method: "POST", body: JSON.stringify({
+        campaign, kind: "test", subject, preheader, body, recipients: 1, sent: 1, status: "done",
+        created_by: admin.id, finished_at: new Date().toISOString(),
+      }) });
+      return json({ ok: true, to: admin.email });
+    }
+
+    if (action === "broadcast") {
+      const clientKey = String(p.client_key || "");
+      if (!/^[0-9a-f-]{36}$/i.test(clientKey)) throw new HttpError(400, "Missing client_key");
+      const running = await db(`email_sends?select=id&campaign=eq.${campaign}&kind=eq.broadcast&status=eq.sending`);
+      if (running.length) throw new HttpError(409, "A send to this list is still in progress.");
+      const countRes = await fetch(`${SUPABASE_URL}/rest/v1/members?select=id&campaign=eq.${campaign}`, {
+        method: "HEAD", headers: dbHeaders({ Prefer: "count=exact" }),
+      });
+      const total = Number((countRes.headers.get("content-range") || "*/0").split("/")[1]);
+      if (Number(p.confirm_count) !== total) throw new HttpError(409, `The list now has ${total} members. Check and confirm again.`);
+      if (!total) throw new HttpError(400, "This list has no members yet.");
+      let row;
+      try {
+        [row] = await db("email_sends", { method: "POST", prefer: "return=representation", body: JSON.stringify({
+          client_key: clientKey, campaign, kind: "broadcast", subject, preheader, body, recipients: total, created_by: admin.id,
+        }) });
+      } catch (e) {
+        if (String(e).includes("23505")) throw new HttpError(409, "This email was already sent.");
+        throw e;
+      }
+      const job = runBroadcast(row.id, campaign, subject, html, text, brand);
+      if (typeof EdgeRuntime !== "undefined") EdgeRuntime.waitUntil(job); else await job;
+      return json({ send_id: row.id, recipients: total });
+    }
+    throw new HttpError(400, "Unknown action");
+  } catch (e) {
+    const status = e instanceof HttpError ? e.status : 500;
+    if (status === 500) console.error(e);
+    return json({ error: e instanceof Error ? e.message : String(e) }, status);
+  }
+});
+
+// Reply to an inbound email from the address it was sent to (e.g. privacy@federalise.eu).
+async function reply(p: Record<string, unknown>, admin: { id: string }) {
+  const id = String(p.inbound_id || "");
+  const body = String(p.body || "").trim();
+  if (!/^[0-9a-f-]{36}$/i.test(id) || !body) throw new HttpError(400, "Write a reply first.");
+  const [m] = await db(`inbound_emails?id=eq.${id}&select=*`);
+  if (!m) throw new HttpError(404, "Message not found");
+  const b = BRANDS[m.campaign] || BRANDS["end-marginal-pricing"];
+  const fromAddr = m.to_address;
+  const label = fromAddr.startsWith("privacy@") ? `${b.name} Privacy` : b.name;
+  const quoted = (m.text_body || "").split("\n").map((l: string) => "> " + l).join("\n");
+  const sentAt = new Date(m.received_at).toUTCString();
+  const html = `<div style="font-family:Arial,sans-serif;font-size:15px;line-height:1.6;color:#111">${esc(body).replace(/\n/g, "<br>")}` +
+    `<br><br><div style="color:#666;border-left:3px solid #ddd;padding-left:12px">On ${esc(sentAt)}, ${esc(m.from_header || m.from_address)} wrote:<br>${esc(m.text_body || "").replace(/\n/g, "<br>")}</div></div>`;
+  await resend("/emails", {
+    from: `${label} <${fromAddr}>`, to: [m.reply_to || m.from_address],
+    subject: /^re:/i.test(m.subject || "") ? m.subject : `Re: ${m.subject || ""}`.trim(),
+    text: `${body}\n\nOn ${sentAt}, ${m.from_header || m.from_address} wrote:\n${quoted}`, html,
+    headers: m.message_id ? { "In-Reply-To": m.message_id, References: m.message_id } : undefined,
+  });
+  await db("inbound_replies", { method: "POST", body: JSON.stringify({ inbound_id: id, body, sent_by: admin.id }) });
+  if (m.status === "new") await db(`inbound_emails?id=eq.${id}`, { method: "PATCH", body: JSON.stringify({ status: "in_progress" }) });
+  return json({ ok: true });
+}
