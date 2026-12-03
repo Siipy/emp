@@ -1,0 +1,522 @@
+<!doctype html>
+<html lang="en-GB">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex, nofollow">
+<title>Campaign admin</title>
+<link rel="icon" href="../assets/icons/favicon.svg" type="image/svg+xml">
+<style>
+:root{--bg:#f4f2ee;--panel:#fff;--ink:#16140f;--ink2:#5b574e;--line:#e2ddd3;--soft:#f0ece4;--accent:#1f7a4a;--accent-ink:#fff;--warn:#b4410a;--bad:#b3261e;--ok:#1f7a4a;--emp:#1f7a4a;--fe:#003399;--radius:10px;color-scheme:light}
+@media (prefers-color-scheme:dark){:root{--bg:#141412;--panel:#1d1c19;--ink:#efece6;--ink2:#a6a196;--line:#33312c;--soft:#26241f;--accent:#3fa36b;--accent-ink:#0c0c0a;--warn:#f08a4b;--bad:#ff8a80;--ok:#5cc58a;--emp:#3fa36b;--fe:#7d9cff;color-scheme:dark}}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--ink);font:15px/1.5 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif}
+button,input,select,textarea{font:inherit;color:inherit}
+a{color:var(--accent)}
+.hidden{display:none!important}
+header{display:flex;align-items:center;gap:16px;padding:12px 20px;background:var(--panel);border-bottom:1px solid var(--line);position:sticky;top:0;z-index:5;flex-wrap:wrap}
+header h1{font-size:16px;margin:0;font-weight:700;letter-spacing:.01em}
+nav{display:flex;gap:4px;flex-wrap:wrap}
+nav button{background:none;border:0;padding:7px 12px;border-radius:8px;cursor:pointer;color:var(--ink2)}
+nav button[aria-current="page"]{background:var(--soft);color:var(--ink);font-weight:600}
+nav .badge{display:inline-block;min-width:18px;padding:0 5px;margin-left:4px;border-radius:9px;background:var(--warn);color:#fff;font-size:11px;line-height:18px;text-align:center}
+header .who{margin-left:auto;font-size:13px;color:var(--ink2);display:flex;gap:10px;align-items:center}
+main{max-width:1180px;margin:0 auto;padding:22px 16px 60px}
+.card{background:var(--panel);border:1px solid var(--line);border-radius:var(--radius);padding:18px}
+.grid{display:grid;gap:16px}
+.g2{grid-template-columns:repeat(auto-fit,minmax(280px,1fr))}
+h2{font-size:20px;margin:0 0 14px}
+h3{font-size:15px;margin:0 0 10px}
+.muted{color:var(--ink2)}
+.small{font-size:13px}
+.stat{font-size:40px;font-weight:700;line-height:1;font-variant-numeric:tabular-nums}
+.camp-dot{display:inline-block;width:10px;height:10px;border-radius:50%;margin-right:8px;vertical-align:middle}
+.row{display:flex;gap:10px;align-items:center;flex-wrap:wrap}
+label{display:block;font-size:13px;font-weight:600;margin:0 0 5px}
+input[type=text],input[type=email],input[type=password],input[type=search],select,textarea{width:100%;padding:9px 11px;border:1px solid var(--line);border-radius:8px;background:var(--panel)}
+textarea{min-height:300px;resize:vertical;font:14px/1.55 ui-monospace,Menlo,Consolas,monospace}
+input:focus,select:focus,textarea:focus{outline:2px solid var(--accent);outline-offset:-1px}
+.field{margin-bottom:14px}
+.btn{border:1px solid var(--line);background:var(--panel);padding:8px 14px;border-radius:8px;cursor:pointer;font-weight:600;white-space:nowrap}
+.btn:hover{background:var(--soft)}
+.btn.primary{background:var(--accent);border-color:var(--accent);color:var(--accent-ink)}
+.btn.primary:hover{filter:brightness(1.08)}
+.btn.danger{color:var(--bad)}
+.btn:disabled{opacity:.55;cursor:progress}
+table{width:100%;border-collapse:collapse;font-size:14px}
+th,td{text-align:left;padding:8px 10px;border-bottom:1px solid var(--line);vertical-align:top}
+th{font-size:12px;text-transform:uppercase;letter-spacing:.04em;color:var(--ink2);font-weight:600}
+.tablewrap{overflow-x:auto}
+.pill{display:inline-block;padding:1px 8px;border-radius:999px;font-size:12px;font-weight:600;background:var(--soft);color:var(--ink2)}
+.pill.new{background:#fde7d9;color:#8a3208}.pill.in_progress{background:#e3ecff;color:#1d3f99}.pill.done{background:#dff1e6;color:#185c38}.pill.overdue{background:#fbdad7;color:#8c1d16}.pill.privacy{background:#efe3ff;color:#5a2a96}
+@media (prefers-color-scheme:dark){.pill.new{background:#4a2a14;color:#ffc79f}.pill.in_progress{background:#1f2c52;color:#b3c7ff}.pill.done{background:#173a26;color:#9be0b6}.pill.overdue{background:#4d1a16;color:#ffb3ab}.pill.privacy{background:#35204f;color:#d9bfff}}
+.msg{min-height:1.4em;font-size:14px;margin:8px 0 0}
+.msg.err{color:var(--bad)}.msg.ok{color:var(--ok)}
+.compose{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:16px;align-items:start}
+@media (max-width:900px){.compose{grid-template-columns:1fr}}
+.preview{width:100%;height:760px;border:1px solid var(--line);border-radius:8px;background:#fff}
+.help{font-size:13px;color:var(--ink2);background:var(--soft);border-radius:8px;padding:10px 12px;margin-bottom:14px}
+.help code{font-size:12px}
+.login{max-width:380px;margin:12vh auto 0}
+.inbox{display:grid;grid-template-columns:minmax(0,380px) minmax(0,1fr);gap:16px;align-items:start}
+@media (max-width:900px){.inbox{grid-template-columns:1fr}}
+.mlist{max-height:75vh;overflow:auto;padding:0}
+.mitem{display:block;width:100%;text-align:left;border:0;border-bottom:1px solid var(--line);background:none;padding:12px 14px;cursor:pointer}
+.mitem:hover,.mitem[aria-selected="true"]{background:var(--soft)}
+.mitem .subj{font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.mitem .meta{font-size:12px;color:var(--ink2)}
+.body-frame{width:100%;height:420px;border:1px solid var(--line);border-radius:8px;background:#fff}
+pre.plain{white-space:pre-wrap;font:14px/1.55 system-ui,sans-serif;background:var(--soft);padding:12px;border-radius:8px;margin:0;max-height:420px;overflow:auto}
+dialog{border:1px solid var(--line);border-radius:12px;background:var(--panel);color:var(--ink);max-width:460px;width:calc(100% - 32px);padding:22px}
+dialog::backdrop{background:rgba(0,0,0,.45)}
+.progress{height:8px;background:var(--soft);border-radius:4px;overflow:hidden;margin:10px 0}
+.progress span{display:block;height:100%;background:var(--accent);width:0;transition:width .4s}
+</style>
+</head>
+<body>
+
+<section id="loginView" class="login card hidden">
+  <h2>Campaign admin</h2>
+  <p class="muted small">End Marginal Pricing · Federalise Europe</p>
+  <form id="loginForm">
+    <div class="field"><label for="lEmail">Email</label><input id="lEmail" type="email" autocomplete="username" required></div>
+    <div class="field"><label for="lPass">Password</label><input id="lPass" type="password" autocomplete="current-password" required></div>
+    <button class="btn primary" type="submit">Sign in</button>
+    <p class="msg" id="loginMsg" aria-live="polite"></p>
+  </form>
+</section>
+
+<div id="appView" class="hidden">
+<header>
+  <h1>Campaign admin</h1>
+  <nav aria-label="Sections">
+    <button data-tab="overview">Overview</button>
+    <button data-tab="members">Members</button>
+    <button data-tab="compose">Write email</button>
+    <button data-tab="sent">Sent</button>
+    <button data-tab="inbox">Inbox<span class="badge hidden" id="inboxBadge"></span></button>
+  </nav>
+  <div class="who"><span id="whoEmail"></span><button class="btn" id="signOut">Sign out</button></div>
+</header>
+
+<main>
+  <p class="msg err" id="toast" role="alert" style="margin:0 0 10px"></p>
+  <!-- Overview -->
+  <section data-view="overview">
+    <div class="grid g2" id="overviewCards"></div>
+    <div class="card" style="margin-top:16px">
+      <h3>Privacy requests</h3>
+      <div id="privacySummary" class="muted">Loading…</div>
+    </div>
+  </section>
+
+  <!-- Members -->
+  <section data-view="members" class="hidden">
+    <div class="card">
+      <div class="row" style="margin-bottom:14px">
+        <select id="mCampaign" style="width:auto"></select>
+        <input id="mSearch" type="search" placeholder="Search email or name" style="flex:1;min-width:180px">
+        <button class="btn" id="mExport">Download CSV</button>
+      </div>
+      <p class="muted small" id="mCount"></p>
+      <div class="tablewrap"><table><thead><tr><th>Email</th><th>First name</th><th>Joined</th><th></th></tr></thead><tbody id="mBody"></tbody></table></div>
+      <div class="row" style="margin-top:12px"><button class="btn hidden" id="mMore">Load more</button></div>
+    </div>
+  </section>
+
+  <!-- Compose -->
+  <section data-view="compose" class="hidden">
+    <div class="compose">
+      <div class="card">
+        <div class="field"><label for="cCampaign">Send to</label><select id="cCampaign"></select></div>
+        <div class="field"><label for="cSubject">Subject</label><input id="cSubject" type="text" maxlength="200"></div>
+        <div class="field"><label for="cPre">Preview text <span class="muted">(shown after the subject in most inboxes)</span></label><input id="cPre" type="text" maxlength="200"></div>
+        <div class="field"><label for="cBody">Message</label><textarea id="cBody" spellcheck="true"></textarea></div>
+        <div class="help">
+          Blank line = new paragraph · <code># Heading</code> · <code>**bold**</code> · <code>*italic*</code> · <code>[link text](https://…)</code> · <code>- list item</code> · <code>&gt; quote</code> · <code>---</code> divider<br>
+          Button: <code>[button: Sign the letter](https://…)</code> · First name: <code>{{first_name}}</code> or <code>{{first_name|friend}}</code> (fallback if they gave no name)<br>
+          The header, footer and unsubscribe link are added automatically. Drafts save in this browser.
+        </div>
+        <div class="row">
+          <button class="btn" id="cTest">Send test to me</button>
+          <button class="btn primary" id="cSend">Send to list…</button>
+          <button class="btn" id="cClear" style="margin-left:auto">Clear draft</button>
+        </div>
+        <p class="msg" id="cMsg" aria-live="polite"></p>
+      </div>
+      <div class="card">
+        <div class="row" style="justify-content:space-between;margin-bottom:8px"><h3 style="margin:0">Preview</h3><span class="muted small" id="pvState"></span></div>
+        <iframe class="preview" id="preview" title="Email preview" sandbox=""></iframe>
+      </div>
+    </div>
+  </section>
+
+  <!-- Sent -->
+  <section data-view="sent" class="hidden">
+    <div class="card">
+      <div class="tablewrap"><table><thead><tr><th>When</th><th>List</th><th>Subject</th><th>Type</th><th>Delivered</th><th>Status</th></tr></thead><tbody id="sBody"></tbody></table></div>
+    </div>
+  </section>
+
+  <!-- Inbox -->
+  <section data-view="inbox" class="hidden">
+    <div class="row" style="margin-bottom:12px">
+      <select id="iFilter" style="width:auto">
+        <option value="open">Open (new and in progress)</option>
+        <option value="privacy">Privacy requests</option>
+        <option value="all">Everything</option>
+        <option value="done">Done</option>
+      </select>
+      <button class="btn" id="iRefresh">Refresh</button>
+    </div>
+    <div class="inbox">
+      <div class="card mlist" id="iList"></div>
+      <div class="card" id="iDetail"><p class="muted">Pick a message.</p></div>
+    </div>
+  </section>
+</main>
+</div>
+
+<dialog id="confirmDlg">
+  <h3 id="dTitle">Send to the whole list?</h3>
+  <p id="dText" class="small"></p>
+  <div class="field"><label for="dInput">Type the number of members to confirm</label><input id="dInput" type="text" inputmode="numeric" autocomplete="off"></div>
+  <div class="row"><button class="btn" id="dCancel">Cancel</button><button class="btn primary" id="dGo" disabled>Send now</button></div>
+  <div id="dProgress" class="hidden"><div class="progress"><span id="dBar"></span></div><p class="small" id="dStatus"></p><button class="btn" id="dClose">Close</button></div>
+</dialog>
+
+<script src="../assets/config.js"></script>
+<script>
+(function () {
+  "use strict";
+  const cfg = window.EMP_CONFIG;
+  const BASE = cfg.supabaseUrl.replace(/\/$/, "");
+  const KEY = cfg.supabaseKey;
+  const CAMPAIGNS = [
+    { slug: "end-marginal-pricing", name: "End Marginal Pricing", color: "var(--emp)" },
+    { slug: "federalise-europe", name: "Federalise Europe", color: "var(--fe)" },
+  ];
+  const cname = s => (CAMPAIGNS.find(c => c.slug === s) || { name: s || "—" }).name;
+  const $ = s => document.querySelector(s);
+  const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
+  const fmtDate = d => d ? new Date(d).toLocaleString("en-GB", { day: "numeric", month: "short", year: "numeric", hour: "2-digit", minute: "2-digit" }) : "";
+  const fmtDay = d => d ? new Date(d).toLocaleDateString("en-GB", { day: "numeric", month: "short", year: "numeric" }) : "";
+  const store = {
+    get(k) { try { return JSON.parse(localStorage.getItem(k)); } catch (_) { return null; } },
+    set(k, v) { try { localStorage.setItem(k, JSON.stringify(v)); } catch (_) {} },
+    del(k) { try { localStorage.removeItem(k); } catch (_) {} },
+  };
+
+  // ── Auth (Supabase Auth REST, no library) ─────────────────────────────────────
+  let session = store.get("adminSession");
+  async function authToken(grant, body) {
+    const r = await fetch(`${BASE}/auth/v1/token?grant_type=${grant}`, {
+      method: "POST", headers: { apikey: KEY, "Content-Type": "application/json" }, body: JSON.stringify(body),
+    });
+    const j = await r.json().catch(() => ({}));
+    if (!r.ok) throw new Error(j.error_description || j.msg || j.message || "Sign-in failed");
+    session = { access_token: j.access_token, refresh_token: j.refresh_token, expires_at: Date.now() + (j.expires_in - 60) * 1000, email: j.user && j.user.email };
+    store.set("adminSession", session);
+    return session;
+  }
+  async function token() {
+    if (!session) throw new Error("signed-out");
+    if (Date.now() > session.expires_at) {
+      try { await authToken("refresh_token", { refresh_token: session.refresh_token }); }
+      catch (_) { signOut(); throw new Error("signed-out"); }
+    }
+    return session.access_token;
+  }
+  function signOut() {
+    if (session) fetch(`${BASE}/auth/v1/logout`, { method: "POST", headers: { apikey: KEY, Authorization: "Bearer " + session.access_token } }).catch(() => {});
+    session = null; store.del("adminSession"); show("login");
+  }
+
+  async function rest(path, { method = "GET", body, prefer, raw } = {}) {
+    const h = { apikey: KEY, Authorization: "Bearer " + await token(), "Content-Type": "application/json" };
+    if (prefer) h.Prefer = prefer;
+    const r = await fetch(`${BASE}/rest/v1/${path}`, { method, headers: h, body: body ? JSON.stringify(body) : undefined });
+    if (r.status === 401) { signOut(); throw new Error("signed-out"); }
+    if (raw) return r;
+    const t = await r.text();
+    if (!r.ok) throw new Error((JSON.parse(t || "{}").message) || ("Error " + r.status));
+    return t ? JSON.parse(t) : null;
+  }
+  async function count(table, filter) {
+    const r = await rest(`${table}?select=id${filter ? "&" + filter : ""}`, { method: "HEAD", prefer: "count=exact", raw: true });
+    return Number((r.headers.get("content-range") || "*/0").split("/")[1]) || 0;
+  }
+  async function fn(payload) {
+    const r = await fetch(`${BASE}/functions/v1/admin-email`, {
+      method: "POST", headers: { apikey: KEY, Authorization: "Bearer " + await token(), "Content-Type": "application/json" }, body: JSON.stringify(payload),
+    });
+    const j = await r.json().catch(() => ({ error: "The email function isn't reachable. Is it deployed?" }));
+    if (!r.ok) throw new Error(j.error || ("Error " + r.status));
+    return j;
+  }
+
+  // ── Views ─────────────────────────────────────────────────────────────────────
+  function show(which) {
+    $("#loginView").classList.toggle("hidden", which !== "login");
+    $("#appView").classList.toggle("hidden", which !== "app");
+  }
+  const loaders = {};
+  function tab(name) {
+    if (!loaders[name]) name = "overview";
+    document.querySelectorAll("[data-view]").forEach(v => v.classList.toggle("hidden", v.dataset.view !== name));
+    document.querySelectorAll("nav button").forEach(b => { if (b.dataset.tab === name) b.setAttribute("aria-current", "page"); else b.removeAttribute("aria-current"); });
+    $("#toast").textContent = "";
+    if (location.hash.slice(1) !== name) history.replaceState(null, "", "#" + name);
+    loaders[name]().catch(err);
+  }
+  function err(e) { if (e && e.message !== "signed-out") { console.error(e); alertBar(e.message); } }
+  function alertBar(t) { const m = $("#toast"); m.textContent = t; }
+  document.querySelectorAll("nav button").forEach(b => b.addEventListener("click", () => tab(b.dataset.tab)));
+  window.addEventListener("hashchange", () => tab(location.hash.slice(1)));
+
+  async function enter() {
+    let ok = false;
+    try { ok = await rest("rpc/is_admin", { method: "POST", body: {} }); } catch (e) { if (e.message === "signed-out") return; }
+    if (!ok) {
+      show("login");
+      $("#loginMsg").textContent = "Signed in, but this account isn't on the admin list. See the setup steps in the README.";
+      $("#loginMsg").className = "msg err";
+      return;
+    }
+    $("#whoEmail").textContent = session.email || "";
+    show("app");
+    tab(location.hash.slice(1) || "overview");
+    refreshBadge();
+  }
+
+  $("#loginForm").addEventListener("submit", async e => {
+    e.preventDefault();
+    const m = $("#loginMsg"); m.textContent = "Signing in…"; m.className = "msg";
+    try { await authToken("password", { email: $("#lEmail").value.trim(), password: $("#lPass").value }); $("#lPass").value = ""; m.textContent = ""; enter(); }
+    catch (x) { m.textContent = x.message; m.className = "msg err"; }
+  });
+  $("#signOut").addEventListener("click", signOut);
+
+  // Fill campaign pickers
+  for (const sel of ["#mCampaign", "#cCampaign"]) {
+    $(sel).innerHTML = CAMPAIGNS.map(c => `<option value="${c.slug}">${esc(c.name)}</option>`).join("");
+  }
+
+  // ── Overview ──────────────────────────────────────────────────────────────────
+  loaders.overview = async () => {
+    const d7 = new Date(Date.now() - 7 * 864e5).toISOString(), d30 = new Date(Date.now() - 30 * 864e5).toISOString();
+    const cards = await Promise.all(CAMPAIGNS.map(async c => {
+      const [all, w, m] = await Promise.all([
+        count("members", `campaign=eq.${c.slug}`), count("members", `campaign=eq.${c.slug}&created_at=gte.${d7}`), count("members", `campaign=eq.${c.slug}&created_at=gte.${d30}`)]);
+      return `<div class="card"><h3><span class="camp-dot" style="background:${c.color}"></span>${esc(c.name)}</h3>
+        <div class="stat">${all.toLocaleString("en-GB")}</div><p class="muted small" style="margin:6px 0 0">members · +${w} this week · +${m} in 30 days</p></div>`;
+    }));
+    $("#overviewCards").innerHTML = cards.join("");
+    const open = await rest(`inbound_emails?select=id,due_at,status&is_privacy=eq.true&status=in.(new,in_progress)&order=due_at.asc`);
+    const overdue = open.filter(r => new Date(r.due_at) < new Date()).length;
+    $("#privacySummary").innerHTML = open.length
+      ? `${open.length} open · ${overdue ? `<span class="pill overdue">${overdue} overdue</span> · ` : ""}next due ${fmtDay(open[0].due_at)} · <a href="#inbox">Open inbox</a>`
+      : "No open privacy requests.";
+  };
+
+  async function refreshBadge() {
+    try {
+      const n = await count("inbound_emails", "status=eq.new");
+      $("#inboxBadge").textContent = n; $("#inboxBadge").classList.toggle("hidden", !n);
+    } catch (_) {}
+  }
+
+  // ── Members ───────────────────────────────────────────────────────────────────
+  let mOffset = 0; const PAGE = 200;
+  function mFilter() {
+    const q = $("#mSearch").value.trim().replace(/[,()*]/g, " ").trim();
+    return `campaign=eq.${$("#mCampaign").value}` + (q ? `&or=(email.ilike.*${encodeURIComponent(q)}*,first_name.ilike.*${encodeURIComponent(q)}*)` : "");
+  }
+  async function loadMembers(reset) {
+    if (reset) { mOffset = 0; $("#mBody").innerHTML = ""; }
+    const f = mFilter();
+    const [rows, total] = await Promise.all([
+      rest(`members?select=id,email,first_name,created_at&${f}&order=created_at.desc&offset=${mOffset}&limit=${PAGE}`), reset ? count("members", f) : null]);
+    if (total !== null) $("#mCount").textContent = `${total.toLocaleString("en-GB")} member${total === 1 ? "" : "s"}`;
+    $("#mBody").insertAdjacentHTML("beforeend", rows.map(r =>
+      `<tr><td>${esc(r.email)}</td><td>${esc(r.first_name)}</td><td class="muted">${fmtDay(r.created_at)}</td>
+       <td><button class="btn danger small" data-del="${r.id}" data-email="${esc(r.email)}">Delete</button></td></tr>`).join(""));
+    mOffset += rows.length;
+    $("#mMore").classList.toggle("hidden", rows.length < PAGE);
+  }
+  loaders.members = () => loadMembers(true);
+  $("#mCampaign").addEventListener("change", () => loadMembers(true).catch(err));
+  let st; $("#mSearch").addEventListener("input", () => { clearTimeout(st); st = setTimeout(() => loadMembers(true).catch(err), 300); });
+  $("#mMore").addEventListener("click", () => loadMembers(false).catch(err));
+  $("#mBody").addEventListener("click", async e => {
+    const b = e.target.closest("[data-del]"); if (!b) return;
+    if (!confirm(`Permanently delete ${b.dataset.email} from ${cname($("#mCampaign").value)}? Use this for erasure requests. It can't be undone.`)) return;
+    b.disabled = true;
+    try { await rest(`members?id=eq.${b.dataset.del}`, { method: "DELETE" }); b.closest("tr").remove(); }
+    catch (x) { b.disabled = false; err(x); }
+  });
+  $("#mExport").addEventListener("click", async () => {
+    const b = $("#mExport"); b.disabled = true;
+    try {
+      let all = [];
+      for (let o = 0; ; o += 1000) {
+        const page = await rest(`members?select=email,first_name,created_at,consented_at,consent_text&campaign=eq.${$("#mCampaign").value}&order=created_at.asc&offset=${o}&limit=1000`);
+        all = all.concat(page); if (page.length < 1000) break;
+      }
+      const cell = v => `"${String(v ?? "").replace(/"/g, '""')}"`;
+      const csv = ["email,first_name,joined,consented_at,consent_text", ...all.map(r => [r.email, r.first_name, r.created_at, r.consented_at, r.consent_text].map(cell).join(","))].join("\n");
+      const a = document.createElement("a");
+      a.href = URL.createObjectURL(new Blob([csv], { type: "text/csv" }));
+      a.download = `${$("#mCampaign").value}-members-${new Date().toISOString().slice(0, 10)}.csv`;
+      a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 1000);
+    } catch (x) { err(x); } finally { b.disabled = false; }
+  });
+
+  // ── Compose ───────────────────────────────────────────────────────────────────
+  const fields = { subject: $("#cSubject"), preheader: $("#cPre"), body: $("#cBody") };
+  const draftKey = () => "draft:" + $("#cCampaign").value;
+  function loadDraft() {
+    const d = store.get(draftKey()) || {};
+    for (const k in fields) fields[k].value = d[k] || "";
+    schedulePreview(0);
+  }
+  function saveDraft() { const d = {}; for (const k in fields) d[k] = fields[k].value; store.set(draftKey(), d); }
+  const current = () => ({ campaign: $("#cCampaign").value, subject: fields.subject.value, preheader: fields.preheader.value, body: fields.body.value });
+  let pt, pseq = 0;
+  function schedulePreview(ms = 600) {
+    clearTimeout(pt);
+    $("#pvState").textContent = "Updating…";
+    pt = setTimeout(async () => {
+      const n = ++pseq;
+      try { const { html } = await fn({ action: "preview", ...current() }); if (n === pseq) { $("#preview").srcdoc = html; $("#pvState").textContent = "Shown with the name “Alex”"; } }
+      catch (x) { if (n === pseq) $("#pvState").textContent = x.message; }
+    }, ms);
+  }
+  loaders.compose = async () => { if (!$("#preview").srcdoc) loadDraft(); };
+  $("#cCampaign").addEventListener("change", loadDraft);
+  for (const k in fields) fields[k].addEventListener("input", () => { saveDraft(); schedulePreview(); });
+  $("#cClear").addEventListener("click", () => { if (confirm("Clear this draft?")) { store.del(draftKey()); loadDraft(); } });
+  function say(t, cls) { const m = $("#cMsg"); m.textContent = t; m.className = "msg " + (cls || ""); }
+  $("#cTest").addEventListener("click", async () => {
+    const b = $("#cTest"); b.disabled = true; say("Sending test…");
+    try { const r = await fn({ action: "test", ...current() }); say(`Test sent to ${r.to}. Check your inbox (and spam, the first time).`, "ok"); }
+    catch (x) { say(x.message, "err"); } finally { b.disabled = false; }
+  });
+
+  // Broadcast with typed confirmation
+  const dlg = $("#confirmDlg"); let pending = null;
+  $("#cSend").addEventListener("click", async () => {
+    const c = current();
+    if (!c.subject.trim() || !c.body.trim()) return say("Add a subject and a message first.", "err");
+    try {
+      const n = await count("members", `campaign=eq.${c.campaign}`);
+      pending = { ...c, n, client_key: crypto.randomUUID() };
+      $("#dTitle").textContent = `Send to all of ${cname(c.campaign)}?`;
+      $("#dText").innerHTML = `“${esc(c.subject)}” will go to <strong>${n.toLocaleString("en-GB")}</strong> member${n === 1 ? "" : "s"} now. This can't be undone. Did you send yourself a test?`;
+      $("#dInput").value = ""; $("#dGo").disabled = true; $("#dGo").classList.remove("hidden"); $("#dCancel").classList.remove("hidden");
+      $("#dInput").parentElement.classList.remove("hidden"); $("#dProgress").classList.add("hidden");
+      dlg.showModal(); $("#dInput").focus();
+    } catch (x) { say(x.message, "err"); }
+  });
+  $("#dInput").addEventListener("input", () => { $("#dGo").disabled = $("#dInput").value.replace(/[,\s]/g, "") !== String(pending && pending.n); });
+  $("#dCancel").addEventListener("click", () => dlg.close());
+  $("#dClose").addEventListener("click", () => { dlg.close(); });
+  $("#dGo").addEventListener("click", async () => {
+    $("#dGo").disabled = true;
+    try {
+      const { send_id, recipients } = await fn({ action: "broadcast", campaign: pending.campaign, subject: pending.subject, preheader: pending.preheader, body: pending.body, client_key: pending.client_key, confirm_count: pending.n });
+      $("#dGo").classList.add("hidden"); $("#dCancel").classList.add("hidden"); $("#dInput").parentElement.classList.add("hidden");
+      $("#dProgress").classList.remove("hidden");
+      const poll = async () => {
+        const [s] = await rest(`email_sends?id=eq.${send_id}&select=sent,failed,status,error`);
+        const done = s.sent + s.failed;
+        $("#dBar").style.width = Math.round(100 * done / recipients) + "%";
+        $("#dStatus").textContent = s.status === "sending" ? `Sending… ${done} of ${recipients}` :
+          s.status === "done" ? `Sent to ${s.sent} of ${recipients}.${s.failed ? ` ${s.failed} failed: ${s.error}` : ""}` : `Failed: ${s.error || "unknown error"}`;
+        if (s.status === "sending") setTimeout(() => poll().catch(err), 2000);
+        else if (s.status === "done") { store.del(draftKey()); }
+      };
+      poll().catch(err);
+    } catch (x) { $("#dText").textContent = x.message; $("#dGo").disabled = false; }
+  });
+
+  // ── Sent ──────────────────────────────────────────────────────────────────────
+  loaders.sent = async () => {
+    const rows = await rest("email_sends?select=created_at,campaign,subject,kind,recipients,sent,failed,status,error&order=created_at.desc&limit=100");
+    $("#sBody").innerHTML = rows.length ? rows.map(r => `<tr><td class="muted">${fmtDate(r.created_at)}</td><td>${esc(cname(r.campaign))}</td><td>${esc(r.subject)}</td>
+      <td>${r.kind === "test" ? "Test" : "Everyone"}</td><td>${r.sent} / ${r.recipients}${r.failed ? ` <span class="pill overdue" title="${esc(r.error)}">${r.failed} failed</span>` : ""}</td>
+      <td><span class="pill ${r.status === "done" ? "done" : r.status === "failed" ? "overdue" : "in_progress"}">${r.status}</span></td></tr>`).join("")
+      : `<tr><td colspan="6" class="muted">Nothing sent yet.</td></tr>`;
+  };
+
+  // ── Inbox ─────────────────────────────────────────────────────────────────────
+  let iRows = [], iSel = null;
+  loaders.inbox = async () => {
+    const f = $("#iFilter").value;
+    const filter = f === "open" ? "status=in.(new,in_progress)" : f === "privacy" ? "is_privacy=eq.true" : f === "done" ? "status=eq.done" : "";
+    iRows = await rest(`inbound_emails?select=id,campaign,to_address,from_address,from_header,subject,is_privacy,status,received_at,due_at&${filter}&order=received_at.desc&limit=200`);
+    $("#iList").innerHTML = iRows.length ? iRows.map(r => {
+      const overdue = r.is_privacy && r.status !== "done" && new Date(r.due_at) < new Date();
+      return `<button class="mitem" data-id="${r.id}" aria-selected="${r.id === iSel}">
+        <div class="row" style="gap:6px;margin-bottom:2px">${r.is_privacy ? '<span class="pill privacy">Privacy</span>' : ""}<span class="pill ${overdue ? "overdue" : r.status}">${overdue ? "Overdue" : r.status.replace("_", " ")}</span><span class="meta" style="margin-left:auto">${fmtDay(r.received_at)}</span></div>
+        <div class="subj">${esc(r.subject || "(no subject)")}</div><div class="meta">${esc(r.from_header || r.from_address)} → ${esc(r.to_address)}</div></button>`;
+    }).join("") : `<p class="muted" style="padding:14px">Nothing here.</p>`;
+    refreshBadge();
+  };
+  $("#iFilter").addEventListener("change", () => loaders.inbox().catch(err));
+  $("#iRefresh").addEventListener("click", () => loaders.inbox().catch(err));
+  $("#iList").addEventListener("click", e => { const b = e.target.closest("[data-id]"); if (b) openMessage(b.dataset.id).catch(err); });
+
+  async function openMessage(id) {
+    iSel = id;
+    document.querySelectorAll(".mitem").forEach(b => b.setAttribute("aria-selected", b.dataset.id === id));
+    const [[m], replies] = await Promise.all([rest(`inbound_emails?id=eq.${id}&select=*`), rest(`inbound_replies?inbound_id=eq.${id}&select=body,sent_at&order=sent_at.asc`)]);
+    const d = $("#iDetail");
+    d.innerHTML = `
+      <div class="row" style="margin-bottom:6px">${m.is_privacy ? '<span class="pill privacy">Privacy request</span>' : ""}<span class="muted small">Ref ${m.id.slice(0, 8).toUpperCase()}</span></div>
+      <h2 style="margin-bottom:6px">${esc(m.subject || "(no subject)")}</h2>
+      <p class="small muted" style="margin:0 0 12px">From <strong>${esc(m.from_header || m.from_address)}</strong> to ${esc(m.to_address)} · ${fmtDate(m.received_at)}
+        ${m.is_privacy ? `<br>Respond by <strong>${fmtDay(m.due_at)}</strong> · Acknowledgement ${m.acknowledged_at ? "sent " + fmtDate(m.acknowledged_at) : "<strong>not sent</strong>"}` : ""}
+        · Forwarded ${m.forwarded_at ? "✓" : "<strong>not yet</strong>"}${m.last_error ? `<br><span style="color:var(--bad)">Last error: ${esc(m.last_error)}</span>` : ""}
+        ${m.attachments && m.attachments.length ? `<br>Attachments (open in Resend → Receiving): ${m.attachments.map(a => esc(a.filename)).join(", ")}` : ""}</p>
+      <div id="iBodyWrap" style="margin-bottom:16px"></div>
+      ${replies.map(r => `<div class="help"><strong>You replied ${fmtDate(r.sent_at)}</strong><br>${esc(r.body).replace(/\n/g, "<br>")}</div>`).join("")}
+      <div class="row" style="margin-bottom:12px">
+        <div style="flex:1;min-width:160px"><label for="iStatus">Status</label><select id="iStatus">
+          ${["new", "in_progress", "done", "spam"].map(s => `<option value="${s}" ${m.status === s ? "selected" : ""}>${s.replace("_", " ")}</option>`).join("")}</select></div>
+      </div>
+      <div class="field"><label for="iNotes">Private notes</label><textarea id="iNotes" style="min-height:70px">${esc(m.notes)}</textarea></div>
+      <div class="field"><label for="iReply">Reply (sent from ${esc(m.to_address)})</label><textarea id="iReply" style="min-height:140px" placeholder="Hello,&#10;&#10;…"></textarea></div>
+      <div class="row"><button class="btn primary" id="iSend">Send reply</button><button class="btn" id="iSave">Save status and notes</button></div>
+      <p class="msg" id="iMsg" aria-live="polite"></p>`;
+    const wrap = $("#iBodyWrap");
+    if (m.html_body) {
+      const f = document.createElement("iframe"); f.className = "body-frame"; f.setAttribute("sandbox", ""); f.title = "Message";
+      // Remote images blocked so opening a message doesn't tell the sender you read it.
+      f.srcdoc = `<meta http-equiv="Content-Security-Policy" content="default-src 'none'; img-src data: cid:; style-src 'unsafe-inline'">` + m.html_body;
+      wrap.appendChild(f);
+    } else {
+      const p = document.createElement("pre"); p.className = "plain"; p.textContent = m.text_body || "(No body. The content may still be loading; try Refresh.)"; wrap.appendChild(p);
+    }
+    const msg = (t, c) => { const e = $("#iMsg"); e.textContent = t; e.className = "msg " + (c || ""); };
+    $("#iSave").addEventListener("click", async () => {
+      const status = $("#iStatus").value;
+      try {
+        await rest(`inbound_emails?id=eq.${id}`, { method: "PATCH", body: { status, notes: $("#iNotes").value, handled_at: status === "done" ? new Date().toISOString() : null } });
+        msg("Saved.", "ok"); loaders.inbox().catch(err);
+      } catch (x) { msg(x.message, "err"); }
+    });
+    $("#iSend").addEventListener("click", async () => {
+      const body = $("#iReply").value.trim(); if (!body) return msg("Write a reply first.", "err");
+      const b = $("#iSend"); b.disabled = true; msg("Sending…");
+      try { await fn({ action: "reply", inbound_id: id, body }); await openMessage(id); $("#iMsg").textContent = "Reply sent."; $("#iMsg").className = "msg ok"; loaders.inbox().catch(err); }
+      catch (x) { b.disabled = false; msg(x.message, "err"); }
+    });
+  }
+
+  // ── Start ─────────────────────────────────────────────────────────────────────
+  if (session) enter(); else show("login");
+})();
+</script>
+</body>
+</html>
