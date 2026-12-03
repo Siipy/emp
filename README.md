@@ -48,9 +48,10 @@ unsubscribe.html      one-click unsubscribe that deletes the member's record
 **Sending emails and the privacy inbox:** use the admin dashboard at `/admin/` (both campaigns). One-time setup: [`supabase/EMAIL-SETUP.md`](supabase/EMAIL-SETUP.md).
 
 ```
-admin/index.html                    the dashboard (login, members, write/preview/test/send, sent log, inbox)
+admin/index.html                    the dashboard (login, members, write/preview/test/send, welcome email, sent log, inbox)
 supabase/admin.sql                  admin allowlist, send log, inbox tables (run after schema.sql)
-supabase/functions/admin-email      preview, test send, send to list, reply (holds the Resend key)
+supabase/welcome.sql                automatic welcome email: editable text, per-member status, trigger (run after admin.sql)
+supabase/functions/admin-email      preview, test send, send to list, reply, welcome emails (holds the Resend key)
 supabase/functions/inbound-email    Resend webhook: stores, forwards and acknowledges every email received
 supabase/functions/unsubscribe      one-click unsubscribe for the List-Unsubscribe header
 ```
