@@ -5,9 +5,14 @@
 //   POST { action: "broadcast", campaign, subject, preheader, body,
 //          client_key, confirm_count }                                         → { send_id }
 //   POST { action: "reply",     inbound_id, body }                              → replies to an inbound email
+//   POST { action: "welcome_retry", campaign }                                  → re-sends failed welcomes
 //
 // Every request must carry the signed-in user's access token (Authorization: Bearer …),
 // and that user must be listed in public.admins. Nothing here trusts the web page.
+//
+// One exception, called by the database (supabase/welcome.sql), not by a person:
+//   POST { action: "welcome", member_id } with header x-welcome-key   → sends one welcome email
+// The key is a random value only the database and this function can read.
 //
 // Secrets (Dashboard → Edge Functions → Secrets): RESEND_API_KEY
 // Single file on purpose, so it can be pasted into the Supabase dashboard editor.
@@ -243,11 +248,13 @@ Deno.serve(async (req) => {
   if (req.method === "OPTIONS") return new Response("ok", { headers: CORS });
   if (req.method !== "POST") return json({ error: "POST only" }, 405);
   try {
-    const admin = await requireAdmin(req);
     const p = await req.json();
     const action = String(p.action || "");
+    if (action === "welcome") return await welcomeFromDatabase(req, p);
 
+    const admin = await requireAdmin(req);
     if (action === "reply") return await reply(p, admin);
+    if (action === "welcome_retry") return await welcomeRetry(p);
 
     const campaign = String(p.campaign || "");
     const subject = String(p.subject || "").trim();
@@ -263,7 +270,7 @@ Deno.serve(async (req) => {
     if (action === "test") {
       const fake = `https://${brand.site}/unsubscribe.html?t=00000000-0000-0000-0000-000000000000`;
       await resend("/emails", {
-        from: brand.from, reply_to: brand.replyTo, to: [admin.email], subject: `[TEST] ${subject}`,
+        from: brand.from, reply_to: brand.replyTo, to: [admin.email], subject: `[TEST] ${personalise(subject, null, fake, false)}`,
         html: personalise(html, null, fake, true), text: personalise(text, null, fake, false),
       });
       await db("email_sends", { method: "POST", body: JSON.stringify({
@@ -328,4 +335,77 @@ async function reply(p: Record<string, unknown>, admin: { id: string }) {
   await db("inbound_replies", { method: "POST", body: JSON.stringify({ inbound_id: id, body, sent_by: admin.id }) });
   if (m.status === "new") await db(`inbound_emails?id=eq.${id}`, { method: "PATCH", body: JSON.stringify({ status: "in_progress" }) });
   return json({ ok: true });
+}
+
+// ── Welcome email (one per new member) ─────────────────────────────────────────────
+type WelcomeMember = { id: string; campaign: string; email: string; first_name: string | null; unsubscribe_token: string };
+const MEMBER_COLS = "id,campaign,email,first_name,unsubscribe_token";
+
+function sameString(a: string, b: string) {
+  if (a.length !== b.length) return false;
+  let d = 0;
+  for (let i = 0; i < a.length; i++) d |= a.charCodeAt(i) ^ b.charCodeAt(i);
+  return d === 0;
+}
+
+// Called by the members trigger. Claims the member (pending → sending) so it can only send once.
+async function welcomeFromDatabase(req: Request, p: Record<string, unknown>) {
+  const given = req.headers.get("x-welcome-key") || "";
+  const [s] = await db("internal_settings?key=eq.welcome_secret&select=value");
+  if (!s || !given || !sameString(given, s.value)) throw new HttpError(401, "Not allowed");
+  const id = String(p.member_id || "");
+  if (!/^[0-9a-f-]{36}$/i.test(id)) throw new HttpError(400, "Bad member id");
+  const claimed: WelcomeMember[] = await db(`members?id=eq.${id}&welcome_status=eq.pending&select=${MEMBER_COLS}`, {
+    method: "PATCH", prefer: "return=representation", body: JSON.stringify({ welcome_status: "sending" }),
+  });
+  if (!claimed.length) return json({ ok: true, skipped: "already handled" });
+  const status = await sendWelcome(claimed[0], `welcome-${id}`);
+  return json({ ok: status !== "failed", status });
+}
+
+// From the dashboard: try again for members whose welcome failed, or got stuck (still
+// queued 15 minutes after joining, e.g. if the database couldn't reach this function).
+// Up to 100 at a time.
+async function welcomeRetry(p: Record<string, unknown>) {
+  const campaign = String(p.campaign || "");
+  if (!BRANDS[campaign]) throw new HttpError(400, "Unknown campaign");
+  const stuckBefore = new Date(Date.now() - 15 * 60e3).toISOString();
+  const failed: (WelcomeMember & { welcome_status: string })[] = await db(`members?campaign=eq.${campaign}` +
+    `&or=(welcome_status.eq.failed,and(welcome_status.in.(pending,sending),created_at.lt.${stuckBefore}))` +
+    `&select=${MEMBER_COLS},welcome_status&order=created_at.asc&limit=100`);
+  let sent = 0, stillFailing = 0;
+  for (const m of failed) {
+    const claimed = await db(`members?id=eq.${m.id}&welcome_status=eq.${m.welcome_status}&select=id`, {
+      method: "PATCH", prefer: "return=representation", body: JSON.stringify({ welcome_status: "sending" }),
+    });
+    if (!claimed.length) continue;
+    const status = await sendWelcome(m, `welcome-${m.id}-retry-${Date.now()}`);
+    if (status === "sent") sent++; else if (status === "failed") stillFailing++;
+    await sleep(300);
+  }
+  return json({ ok: true, sent, failed: stillFailing });
+}
+
+async function sendWelcome(m: WelcomeMember, idempotencyKey: string): Promise<"sent" | "failed" | "off"> {
+  const mark = (fields: Record<string, unknown>) =>
+    db(`members?id=eq.${m.id}`, { method: "PATCH", body: JSON.stringify(fields) }).catch((e) => console.error(e));
+  try {
+    const [w] = await db(`welcome_emails?campaign=eq.${m.campaign}&select=enabled,subject,preheader,body`);
+    if (!w || !w.enabled || !BRANDS[m.campaign]) { await mark({ welcome_status: "off" }); return "off"; }
+    const { html, text, brand } = renderEmail(m.campaign, w.subject, w.preheader || "", w.body);
+    const u = unsubLinks(m.campaign, m.unsubscribe_token);
+    const subject = personalise(w.subject, m.first_name, u.page, false);
+    await resend("/emails", {
+      from: brand.from, reply_to: brand.replyTo, to: [m.email], subject,
+      html: personalise(html, m.first_name, u.page, true),
+      text: personalise(text, m.first_name, u.page, false),
+      headers: u.headers,
+    }, idempotencyKey);
+    await mark({ welcome_status: "sent", welcomed_at: new Date().toISOString(), welcome_error: null });
+    return "sent";
+  } catch (e) {
+    console.error(e);
+    await mark({ welcome_status: "failed", welcome_error: String(e).slice(0, 500) });
+    return "failed";
+  }
 }

@@ -2,7 +2,7 @@
 
 The admin dashboard lives at **https://endmarginalpricing.org/admin/** and works for both campaigns
 (End Marginal Pricing and Federalise Europe). It lets you see and export members, write and preview
-branded emails, send a test to yourself, send to a whole list, and read and answer everything sent
+branded emails, edit the automatic welcome email, send a test to yourself, send to a whole list, and read and answer everything sent
 to privacy@ (and hello@ or any other address) on both domains.
 
 Nothing works until the steps below are done. Allow about 45 minutes, most of it waiting for DNS.
@@ -102,6 +102,23 @@ already turns JWT verification off for these three.)
 If something doesn't arrive: Supabase → Edge Functions → the function → **Logs**, and Resend → **Logs**
 / **Webhooks** (failed deliveries are retried automatically, and every message is saved in the
 database before anything else happens, so a failure never loses a request).
+
+## 9. Welcome emails (5 minutes)
+
+Everyone who joins either campaign gets one welcome email straight away, in that campaign's
+branding, with the usual unsubscribe link. Do these two steps **in this order**:
+
+1. **Update the function.** Supabase → **Edge Functions → admin-email → Code**. Select all the code,
+   delete it, paste the whole new `supabase/functions/admin-email/index.ts` → **Deploy updates**.
+2. **Switch it on.** Supabase → **SQL Editor → New query** → paste all of `supabase/welcome.sql` → **Run**.
+   (Safe to run again. It never overwrites welcome text you've edited.)
+
+Then sign up on either site with your own email to check it arrives. People who joined before step 2
+don't get one.
+
+The text is edited in the dashboard's **Welcome email** tab: change it, watch the preview, **Send test
+to me**, **Save**. Untick the box to stop welcome emails for a campaign. Each member's welcome status
+shows in **Members**; if any weren't delivered, the Welcome email tab offers **Try the failed ones again**.
 
 ---
 
