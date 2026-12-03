@@ -15,7 +15,7 @@
   setTimeout(start, 1500); // never wait forever for fonts
 
   /* ---------- Reveal on scroll ---------- */
-  $$(".section-head, .mix-callout, .stat-list li, .fix-title, .fix-cols p, .act h2, .act-grid, .numbers .label")
+  $$(".section-head, .mix-callout, .stat-list li, .fix-title, .fix-cols p, .cfd-title, .cfd-lede, .cfd-steps li, .ask-list li, .act h2, .act-grid, .numbers .label")
     .forEach(el => el.classList.add("reveal"));
   const io = new IntersectionObserver(entries => {
     entries.forEach(e => {
@@ -23,10 +23,11 @@
       e.target.classList.add("in");
       if (e.target.matches(".stat-list li")) countUp(e.target);
       if (e.target.matches(".cord")) e.target.classList.add("cut");
+      if (e.target.matches(".cfd-chart")) e.target.classList.add("drawn");
       io.unobserve(e.target);
     });
   }, { threshold: 0.25, rootMargin: "0px 0px -8% 0px" });
-  $$(".reveal, .cord").forEach(el => io.observe(el));
+  $$(".reveal, .cord, .cfd-chart").forEach(el => io.observe(el));
 
   function animateNumber(el, to, ms = 1400) {
     if (reduceMotion) { el.textContent = to; return; }
@@ -276,7 +277,8 @@ Under the current wholesale market, the most expensive power station needed sets
 This means we pay gas prices for power made by wind and solar farms, which cost very little to run. As we build more renewables, that saving should reach households, but the link to gas stops it from doing so.
 
 I would like to ask you to:
-- support reforms that decouple the price of renewable electricity from the price of gas, so bills reflect what clean power actually costs;
+- support putting all clean power, including older wind, solar and nuclear, on fixed-price Contracts for Difference, so gas stops setting the price of clean electricity and bills reflect what it actually costs;
+- press for the government's planned contracts for existing generators to be the default, not voluntary;
 - tell me where you stand on this, and raise it with the Department for Energy Security and Net Zero.
 
 Thank you for your time. I look forward to your reply.
