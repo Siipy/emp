@@ -3,6 +3,18 @@
   "use strict";
   document.documentElement.classList.add("js");
   const reduceMotion = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+
+  /* ---------- Clean URL ----------
+     Links from Instagram, Facebook etc. arrive with utm_* / fbclid tags. Drop them
+     from the address bar so they aren't copied on, keeping any #section anchor. */
+  try {
+    const u = new URL(location.href);
+    const tracking = [...u.searchParams.keys()].filter(k => /^(utm_|fbclid$|gclid$|gbraid$|wbraid$|msclkid$|igshid$|mc_[ce]id$|_ga$|ref$|ref_src$)/i.test(k));
+    if (tracking.length) {
+      tracking.forEach(k => u.searchParams.delete(k));
+      history.replaceState(history.state, "", u.pathname + u.search + u.hash);
+    }
+  } catch (_) { /* old browser: leave the URL alone */ }
   const $ = (s, el = document) => el.querySelector(s);
   const $$ = (s, el = document) => [...el.querySelectorAll(s)];
 
@@ -361,10 +373,12 @@ Yours sincerely,
 
   /* ---------- Share ---------- */
   $(".share-btn").addEventListener("click", async e => {
-    const data = { title: "End Marginal Pricing", text: "You're paying gas prices for wind power.", url: location.href };
+    // Always share the canonical address, never the URL this visitor arrived on.
+    const url = document.querySelector('link[rel="canonical"]')?.href || "https://endmarginalpricing.org/";
+    const data = { title: "End Marginal Pricing", text: "You're paying gas prices for wind power.", url };
     try {
       if (navigator.share) await navigator.share(data);
-      else { await navigator.clipboard.writeText(location.href); e.target.textContent = "Link copied"; }
+      else { await navigator.clipboard.writeText(url); e.target.textContent = "Link copied"; }
     } catch (_) { /* user cancelled */ }
   });
 
