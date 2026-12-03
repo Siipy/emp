@@ -93,6 +93,7 @@ dialog::backdrop{background:rgba(0,0,0,.45)}
     <button data-tab="overview">Overview</button>
     <button data-tab="members">Members</button>
     <button data-tab="compose">Write email</button>
+    <button data-tab="welcome">Welcome email</button>
     <button data-tab="sent">Sent</button>
     <button data-tab="inbox">Inbox<span class="badge hidden" id="inboxBadge"></span></button>
   </nav>
@@ -119,7 +120,7 @@ dialog::backdrop{background:rgba(0,0,0,.45)}
         <button class="btn" id="mExport">Download CSV</button>
       </div>
       <p class="muted small" id="mCount"></p>
-      <div class="tablewrap"><table><thead><tr><th>Email</th><th>First name</th><th>Joined</th><th></th></tr></thead><tbody id="mBody"></tbody></table></div>
+      <div class="tablewrap"><table><thead><tr><th>Email</th><th>First name</th><th>Joined</th><th>Welcome</th><th></th></tr></thead><tbody id="mBody"></tbody></table></div>
       <div class="row" style="margin-top:12px"><button class="btn hidden" id="mMore">Load more</button></div>
     </div>
   </section>
@@ -147,6 +148,35 @@ dialog::backdrop{background:rgba(0,0,0,.45)}
       <div class="card">
         <div class="row" style="justify-content:space-between;margin-bottom:8px"><h3 style="margin:0">Preview</h3><span class="muted small" id="pvState"></span></div>
         <iframe class="preview" id="preview" title="Email preview" sandbox=""></iframe>
+      </div>
+    </div>
+  </section>
+
+  <!-- Welcome -->
+  <section data-view="welcome" class="hidden">
+    <div class="compose">
+      <div class="card">
+        <div class="help">Sent automatically, once, to each person as soon as they join. Edits apply to the next person who joins. People who joined before this was switched on don't get it.</div>
+        <div class="field"><label for="wCampaign">Campaign</label><select id="wCampaign"></select></div>
+        <div class="field"><label class="row" style="font-weight:600;gap:8px;cursor:pointer"><input type="checkbox" id="wOn"> Send this welcome email to new members</label></div>
+        <div class="field"><label for="wSubject">Subject</label><input id="wSubject" type="text" maxlength="200"></div>
+        <div class="field"><label for="wPre">Preview text <span class="muted">(shown after the subject in most inboxes)</span></label><input id="wPre" type="text" maxlength="200"></div>
+        <div class="field"><label for="wBody">Message</label><textarea id="wBody" spellcheck="true"></textarea></div>
+        <div class="help">
+          Same formatting as <em>Write email</em>: blank line = new paragraph · <code># Heading</code> · <code>**bold**</code> · <code>[link text](https://…)</code> · <code>- list item</code><br>
+          Button: <code>[button: Write to my MP](https://…)</code> · First name: <code>{{first_name|friend}}</code> (works in the subject too)
+        </div>
+        <div class="row">
+          <button class="btn primary" id="wSave">Save</button>
+          <button class="btn" id="wTest">Send test to me</button>
+          <span class="muted small" id="wDirty"></span>
+        </div>
+        <p class="msg" id="wMsg" aria-live="polite"></p>
+        <p class="small muted" id="wStats" style="margin:10px 0 0"></p>
+      </div>
+      <div class="card">
+        <div class="row" style="justify-content:space-between;margin-bottom:8px"><h3 style="margin:0">Preview</h3><span class="muted small" id="wPvState"></span></div>
+        <iframe class="preview" id="wPreview" title="Welcome email preview" sandbox=""></iframe>
       </div>
     </div>
   </section>
@@ -298,7 +328,7 @@ dialog::backdrop{background:rgba(0,0,0,.45)}
   $("#signOut").addEventListener("click", signOut);
 
   // Fill campaign pickers
-  for (const sel of ["#mCampaign", "#cCampaign"]) {
+  for (const sel of ["#mCampaign", "#cCampaign", "#wCampaign"]) {
     $(sel).innerHTML = CAMPAIGNS.map(c => `<option value="${c.slug}">${esc(c.name)}</option>`).join("");
   }
 
@@ -327,7 +357,7 @@ dialog::backdrop{background:rgba(0,0,0,.45)}
   }
 
   // ── Members ───────────────────────────────────────────────────────────────────
-  let mOffset = 0; const PAGE = 200;
+  let mOffset = 0, welcomeCols = true; const PAGE = 200;
   function mFilter() {
     const q = $("#mSearch").value.trim().replace(/[,()*]/g, " ").trim();
     return `campaign=eq.${$("#mCampaign").value}` + (q ? `&or=(email.ilike.*${encodeURIComponent(q)}*,first_name.ilike.*${encodeURIComponent(q)}*)` : "");
@@ -336,15 +366,27 @@ dialog::backdrop{background:rgba(0,0,0,.45)}
     if (reset) { mOffset = 0; $("#mBody").innerHTML = ""; }
     const f = mFilter();
     const [rows, total] = await Promise.all([
-      rest(`members?select=id,email,first_name,created_at&${f}&order=created_at.desc&offset=${mOffset}&limit=${PAGE}`), reset ? count("members", f) : null]);
+      rest(`members?select=id,email,first_name,created_at${welcomeCols ? ",welcome_status,welcome_error" : ""}&${f}&order=created_at.desc&offset=${mOffset}&limit=${PAGE}`), reset ? count("members", f) : null]);
     if (total !== null) $("#mCount").textContent = `${total.toLocaleString("en-GB")} member${total === 1 ? "" : "s"}`;
     $("#mBody").insertAdjacentHTML("beforeend", rows.map(r =>
-      `<tr><td>${esc(r.email)}</td><td>${esc(r.first_name)}</td><td class="muted">${fmtDay(r.created_at)}</td>
+      `<tr><td>${esc(r.email)}</td><td>${esc(r.first_name)}</td><td class="muted">${fmtDay(r.created_at)}</td><td>${welcomePill(r)}</td>
        <td><button class="btn danger small" data-del="${r.id}" data-email="${esc(r.email)}">Delete</button></td></tr>`).join(""));
     mOffset += rows.length;
     $("#mMore").classList.toggle("hidden", rows.length < PAGE);
   }
-  loaders.members = () => loadMembers(true);
+  function welcomePill(r) {
+    const s = r.welcome_status;
+    if (s === undefined || s === null) return "";
+    const label = { pending: "queued", sending: "sending", sent: "sent", failed: "failed", off: "off", skipped: "—" }[s] || s;
+    const cls = s === "sent" ? "done" : s === "failed" ? "overdue" : s === "pending" || s === "sending" ? "in_progress" : "";
+    return s === "skipped" ? `<span class="muted small" title="Joined before welcome emails started">—</span>`
+      : `<span class="pill ${cls}" ${r.welcome_error ? `title="${esc(r.welcome_error)}"` : ""}>${label}</span>`;
+  }
+  loaders.members = () => loadMembers(true).catch(e => {
+    // Before welcome.sql is run the welcome columns don't exist yet.
+    if (/welcome_/.test(e.message)) { welcomeCols = false; return loadMembers(true); }
+    throw e;
+  });
   $("#mCampaign").addEventListener("change", () => loadMembers(true).catch(err));
   let st; $("#mSearch").addEventListener("input", () => { clearTimeout(st); st = setTimeout(() => loadMembers(true).catch(err), 300); });
   $("#mMore").addEventListener("click", () => loadMembers(false).catch(err));
@@ -438,6 +480,83 @@ dialog::backdrop{background:rgba(0,0,0,.45)}
       };
       poll().catch(err);
     } catch (x) { $("#dText").textContent = x.message; $("#dGo").disabled = false; }
+  });
+
+  // ── Welcome email ─────────────────────────────────────────────────────────────
+  const wf = { subject: $("#wSubject"), preheader: $("#wPre"), body: $("#wBody") };
+  let wSaved = null, wpt, wseq = 0;
+  const wCurrent = () => ({ campaign: $("#wCampaign").value, enabled: $("#wOn").checked, subject: wf.subject.value, preheader: wf.preheader.value, body: wf.body.value });
+  const wIsDirty = () => wSaved && ["enabled", "subject", "preheader", "body"].some(k => wSaved[k] !== wCurrent()[k]);
+  function wSay(t, cls) { const m = $("#wMsg"); m.textContent = t; m.className = "msg " + (cls || ""); }
+  function wMarkDirty() { $("#wDirty").textContent = wIsDirty() ? "Unsaved changes" : ""; }
+  function wPreview(ms = 600) {
+    clearTimeout(wpt); $("#wPvState").textContent = "Updating…";
+    wpt = setTimeout(async () => {
+      const n = ++wseq, c = wCurrent();
+      try {
+        const { html } = await fn({ action: "preview", campaign: c.campaign, subject: c.subject, preheader: c.preheader, body: c.body });
+        if (n === wseq) { $("#wPreview").srcdoc = html; $("#wPvState").textContent = "Shown with the name “Alex”"; }
+      } catch (x) { if (n === wseq) $("#wPvState").textContent = x.message; }
+    }, ms);
+  }
+  async function wLoad() {
+    const campaign = $("#wCampaign").value;
+    wSay(""); $("#wStats").textContent = "";
+    let row;
+    try { [row] = await rest(`welcome_emails?campaign=eq.${campaign}&select=enabled,subject,preheader,body,updated_at`); }
+    catch (x) { wSaved = null; return wSay("Welcome emails aren't set up yet. Run supabase/welcome.sql in the Supabase SQL Editor first (see the setup steps).", "err"); }
+    if (!row) { wSaved = null; return wSay("No welcome text for this campaign yet. Run supabase/welcome.sql again.", "err"); }
+    wSaved = { enabled: row.enabled, subject: row.subject, preheader: row.preheader || "", body: row.body };
+    $("#wOn").checked = row.enabled;
+    for (const k in wf) wf[k].value = wSaved[k];
+    wMarkDirty(); wPreview(0); wStats(row.updated_at).catch(err);
+  }
+  async function wStats(updatedAt) {
+    const campaign = $("#wCampaign").value, d30 = new Date(Date.now() - 30 * 864e5).toISOString(), stuck = new Date(Date.now() - 15 * 60e3).toISOString();
+    const [sent, failed, queued] = await Promise.all([
+      count("members", `campaign=eq.${campaign}&welcome_status=eq.sent&welcomed_at=gte.${d30}`),
+      count("members", `campaign=eq.${campaign}&or=(welcome_status.eq.failed,and(welcome_status.in.(pending,sending),created_at.lt.${stuck}))`),
+      count("members", `campaign=eq.${campaign}&welcome_status=in.(pending,sending)&created_at=gte.${stuck}`)]);
+    $("#wStats").innerHTML = `Sent to ${sent} new member${sent === 1 ? "" : "s"} in the last 30 days` +
+      (queued ? ` · ${queued} on the way` : "") +
+      (failed ? ` · <span class="pill overdue">${failed} not delivered</span> <button class="btn small" id="wRetry">Try the failed ones again</button>` : "") +
+      (updatedAt ? `<br>Text last saved ${fmtDate(updatedAt)}` : "");
+    const rb = $("#wRetry");
+    if (rb) rb.addEventListener("click", async () => {
+      rb.disabled = true; wSay("Sending again…");
+      try { const r = await fn({ action: "welcome_retry", campaign }); wSay(`Sent ${r.sent}.${r.failed ? ` ${r.failed} still failing: hover the red pill in Members to see why.` : ""}`, r.failed ? "err" : "ok"); }
+      catch (x) { wSay(x.message, "err"); }
+      wStats(updatedAt).catch(err);
+    });
+  }
+  let wPrev = $("#wCampaign").value;
+  loaders.welcome = async () => { if (!wSaved) await wLoad(); };
+  $("#wCampaign").addEventListener("change", () => {
+    if (wIsDirty() && !confirm("You have unsaved changes to this welcome email. Switch campaign and lose them?")) { $("#wCampaign").value = wPrev; return; }
+    wPrev = $("#wCampaign").value; wLoad().catch(err);
+  });
+  for (const k in wf) wf[k].addEventListener("input", () => { wMarkDirty(); wPreview(); });
+  $("#wOn").addEventListener("change", wMarkDirty);
+  window.addEventListener("beforeunload", e => { if (wIsDirty()) { e.preventDefault(); e.returnValue = ""; } });
+  $("#wSave").addEventListener("click", async () => {
+    const c = wCurrent();
+    if (!c.subject.trim() || !c.body.trim()) return wSay("Add a subject and a message first.", "err");
+    const b = $("#wSave"); b.disabled = true; wSay("Saving…");
+    try {
+      const [row] = await rest(`welcome_emails?campaign=eq.${c.campaign}`, { method: "PATCH", prefer: "return=representation",
+        body: { enabled: c.enabled, subject: c.subject.trim(), preheader: c.preheader.trim(), body: c.body } });
+      if (!row) throw new Error("Not saved. Is this account still an admin?");
+      wSaved = { enabled: row.enabled, subject: row.subject, preheader: row.preheader || "", body: row.body };
+      for (const k in wf) wf[k].value = wSaved[k];
+      wMarkDirty();
+      wSay(c.enabled ? "Saved. The next person to join gets this version." : "Saved. Welcome emails are off for this campaign.", "ok");
+      wStats(row.updated_at).catch(err);
+    } catch (x) { wSay(x.message, "err"); } finally { b.disabled = false; }
+  });
+  $("#wTest").addEventListener("click", async () => {
+    const c = wCurrent(), b = $("#wTest"); b.disabled = true; wSay("Sending test…");
+    try { const r = await fn({ action: "test", campaign: c.campaign, subject: "Welcome: " + c.subject, preheader: c.preheader, body: c.body }); wSay(`Test sent to ${r.to}. It shows "friend" where a first name would go.`, "ok"); }
+    catch (x) { wSay(x.message, "err"); } finally { b.disabled = false; }
   });
 
   // ── Sent ──────────────────────────────────────────────────────────────────────
