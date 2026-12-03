@@ -91,6 +91,10 @@ Deno.serve(async (req) => {
     (a.match(/<([^>]+)>/)?.[1] || a).trim().toLowerCase());
   const toAddress = candidates.find((a) => DOMAINS[a.split("@")[1]]) || candidates[0] || "unknown";
   const dom = DOMAINS[toAddress.split("@")[1]];
+  // The Resend account is shared with other sites (the photography business), and Resend sends
+  // every received email to every webhook. Mail that isn't for one of our domains: do nothing.
+  // (No recipients at all: we can't tell, so it's kept rather than risk losing a privacy request.)
+  if (!dom && candidates.length) return new Response("not for this inbox");
   const isPrivacy = toAddress.startsWith("privacy@");
 
   try {
