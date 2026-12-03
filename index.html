@@ -7,6 +7,13 @@
   <meta name="description" content="Gas sets the price of nearly all of Britain's electricity, even when wind and solar make most of it. It's time to decouple power prices from gas.">
   <meta property="og:title" content="You're paying gas prices for wind power.">
   <meta property="og:description" content="Gas makes a third of Britain's electricity but sets the price most of the time. Let's decouple power from gas.">
+  <meta property="og:type" content="website">
+  <meta property="og:url" content="https://endmarginalpricing.org/">
+  <meta property="og:image" content="https://endmarginalpricing.org/assets/og-image.png">
+  <meta property="og:image:width" content="1200">
+  <meta property="og:image:height" content="630">
+  <meta property="og:image:alt" content="You're paying gas prices for wind power. Gas makes about a third of our power but sets the price about 60% of the time.">
+  <meta name="twitter:card" content="summary_large_image">
   <meta name="theme-color" content="#f1ece2">
   <link rel="icon" href="assets/icons/favicon.svg" type="image/svg+xml">
   <link rel="icon" href="assets/icons/favicon-32.png" type="image/png" sizes="32x32">
@@ -14,11 +21,23 @@
   <link rel="apple-touch-icon" href="assets/icons/apple-touch-icon.png">
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-  <link href="https://fonts.googleapis.com/css2?family=Big+Shoulders+Display:wght@500;700;900&family=Newsreader:ital,opsz,wght@0,6..72,400;0,6..72,600;1,6..72,400&family=JetBrains+Mono:wght@400;600&display=swap" rel="stylesheet">
+  <link href="https://fonts.googleapis.com/css2?family=Big+Shoulders+Display:wght@500;700;900&family=Newsreader:ital,opsz,wght@0,6..72,400;0,6..72,600;1,6..72,400&family=JetBrains+Mono:wght@400;600&family=Archivo+Black&display=swap" rel="stylesheet">
   <link rel="stylesheet" href="assets/style.css">
 </head>
 <body>
   <div class="grain" aria-hidden="true"></div>
+  <svg class="sprite" aria-hidden="true" width="0" height="0" focusable="false">
+    <symbol id="i-live" viewBox="0 0 48 48"><rect x="2" y="44" width="44" height="2" fill="#cfc6b4"/><polyline points="3,37 12,30 19,34 27,18 33,24 38,13" fill="none" stroke="currentColor" stroke-width="4" stroke-linejoin="miter" stroke-linecap="square"/><rect x="34" y="7" width="10" height="10" fill="currentColor"/></symbol>
+    <symbol id="i-gas" viewBox="0 0 48 48"><path d="M24 2 L36.3 27.5 A13.6 13.6 0 1 1 11.7 27.5 Z" fill="#e5560f"/><path d="M24 26 L28.9 35 A5.6 5.6 0 1 1 19.1 35 Z" fill="#f1ece2"/></symbol>
+    <symbol id="i-bill" viewBox="0 0 48 48"><clipPath id="i-billL"><polygon points="0,0 26,0 18,48 0,48"/></clipPath><clipPath id="i-billR"><polygon points="26,0 48,0 48,48 18,48"/></clipPath><path id="i-billP" d="M10 3 H38 V41 L34.5 44.5 L31 41 L27.5 44.5 L24 41 L20.5 44.5 L17 41 L13.5 44.5 L10 41 Z M14 9 V12 H34 V9 Z M14 16 V19 H34 V16 Z M14 23 V26 H27 V23 Z M14 31 V35 H34 V31 Z" fill-rule="evenodd"/><g clip-path="url(#i-billR)"><use href="#i-billP" fill="currentColor"/></g><g transform="translate(-2,4)" clip-path="url(#i-billL)"><use href="#i-billP" fill="#e5560f"/></g></symbol>
+    <symbol id="i-decouple" viewBox="0 0 48 48"><polygon points="2,8 20,8 17,26 2,26" fill="#e5560f"/><polygon points="23,20 46,20 46,38 20,38" fill="#3fa36b"/><rect x="2" y="44" width="44" height="2" fill="currentColor"/></symbol>
+    <symbol id="i-wind" viewBox="0 0 48 48"><g fill="currentColor"><polygon points="22.6,20 25.4,20 27,44 21,44"/><rect x="10" y="44" width="28" height="4"/><path d="M24 18 L21 15.5 L23.4 1.5 L26.4 15 Z"/><path d="M24 18 L21 15.5 L23.4 1.5 L26.4 15 Z" transform="rotate(120 24 18)"/><path d="M24 18 L21 15.5 L23.4 1.5 L26.4 15 Z" transform="rotate(240 24 18)"/><circle cx="24" cy="18" r="3.2"/></g></symbol>
+    <symbol id="i-grid" viewBox="0 0 48 48"><g fill="none" stroke="currentColor" stroke-width="3.5" stroke-linejoin="miter" stroke-linecap="square"><polyline points="14,46 24,4 34,46"/><line x1="8" y1="13" x2="40" y2="13"/><line x1="11" y1="23" x2="37" y2="23"/><line x1="19.6" y1="23" x2="31.9" y2="38"/><line x1="28.4" y1="23" x2="16.1" y2="38"/></g><g fill="currentColor"><rect x="6.5" y="13" width="3" height="6"/><rect x="38.5" y="13" width="3" height="6"/><rect x="9.5" y="23" width="3" height="6"/><rect x="35.5" y="23" width="3" height="6"/></g></symbol>
+    <symbol id="i-mp" viewBox="0 0 48 48"><rect x="13" y="4" width="22" height="22" fill="#f1ece2" stroke="currentColor" stroke-width="3"/><rect x="18" y="10" width="12" height="3" fill="currentColor"/><rect x="18" y="16" width="8" height="3" fill="currentColor"/><path d="M4 18 H44 V44 H4 Z" fill="currentColor"/><polyline points="4,18 24,33 44,18" fill="none" stroke="#f1ece2" stroke-width="3" stroke-linejoin="miter"/></symbol>
+    <symbol id="i-join" viewBox="0 0 48 48"><g fill="currentColor"><circle cx="19" cy="13" r="8"/><path d="M4 44 V38 A15 15 0 0 1 34 38 V44 Z"/><rect x="36" y="18" width="4" height="16"/><rect x="30" y="24" width="16" height="4"/></g></symbol>
+    <symbol id="i-share" viewBox="0 0 48 48"><path d="M20 8 H6 V42 H40 V28" fill="none" stroke="currentColor" stroke-width="4" stroke-linecap="square" stroke-linejoin="miter"/><line x1="18" y1="30" x2="36" y2="12" stroke="currentColor" stroke-width="4" stroke-linecap="square"/><polygon points="26,4 44,4 44,22" fill="currentColor"/></symbol>
+  </svg>
+
 
   <!-- The current: one line of power that runs the length of the page -->
   <svg class="current" aria-hidden="true" preserveAspectRatio="none">
@@ -27,7 +46,7 @@
   </svg>
 
   <header class="masthead">
-    <a href="#top" class="wordmark">End<span>Marginal</span>Pricing</a>
+    <a href="#top" class="wordmark" aria-label="End Marginal Pricing, home"><svg class="wm-mark" viewBox="-2 0 34 34" aria-hidden="true"><polygon points="15,2 30,2 30,30 11,30" fill="#1f7a4a"/><polygon class="wm-slice" points="2,6 12,6 8.6,32 2,32" fill="#e5560f"/></svg><span class="wm-text">End Marginal Pricing</span></a>
     <nav>
       <a href="#mix">Right now</a>
       <a href="#how">How it works</a>
@@ -54,7 +73,7 @@
     <!-- 2. LIVE MIX -->
     <section class="mix" id="mix">
       <div class="section-head">
-        <p class="label mono">01 / Live from the grid</p>
+        <p class="label mono"><svg class="ico" aria-hidden="true"><use href="#i-live"/></svg>01 / Live from the grid</p>
         <h2>Here's what is powering Britain <span class="nowrap">right now.</span></h2>
       </div>
 
@@ -86,7 +105,7 @@
     <section class="merit" id="how">
       <div class="merit-sticky">
         <div class="merit-text">
-          <p class="label mono">02 / How the price gets set</p>
+          <p class="label mono"><svg class="ico" aria-hidden="true"><use href="#i-gas"/></svg>02 / How the price gets set</p>
           <ol class="steps">
             <li data-step="0"><h3>Every half hour, Britain holds an auction.</h3><p>Power stations offer up electricity, lined up from cheapest to run to most expensive.</p></li>
             <li data-step="1"><h3>Wind and solar go first.</h3><p>Their fuel is free, so an extra unit costs them almost nothing to make.</p></li>
@@ -129,7 +148,7 @@
 
     <!-- 4. NUMBERS, typographic -->
     <section class="numbers">
-      <p class="label mono">03 / The numbers</p>
+      <p class="label mono"><svg class="ico" aria-hidden="true"><use href="#i-bill"/></svg>03 / The numbers</p>
       <ol class="stat-list">
         <li>
           <p class="stat"><span class="count" data-to="60">0</span><span class="unit">%</span></p>
@@ -151,7 +170,7 @@
 
     <!-- 5. THE FIX -->
     <section class="fix" id="fix">
-      <p class="label mono">04 / The fix</p>
+      <p class="label mono"><svg class="ico" aria-hidden="true"><use href="#i-decouple"/></svg>04 / The fix</p>
       <h2 class="fix-title">Cut the cord <span class="nowrap">between gas</span> and <span class="wind-word">clean&nbsp;power.</span></h2>
       <div class="cord" aria-hidden="true">
         <svg viewBox="0 0 800 80" preserveAspectRatio="none">
@@ -168,7 +187,7 @@
 
     <!-- 6. THE SOLUTION: contracts for difference -->
     <section class="cfd" id="solution">
-      <p class="label mono">05 / The solution</p>
+      <p class="label mono"><svg class="ico" aria-hidden="true"><use href="#i-wind"/></svg>05 / The solution</p>
       <h2 class="cfd-title">Stop gas setting the price of <span class="wind-word">clean&nbsp;power.</span></h2>
       <p class="cfd-lede">We already have the tool. It's called a <strong>Contract for Difference</strong>, and every new wind farm Britain builds is already on one. We want every clean power station on one.</p>
 
@@ -228,11 +247,12 @@
 
     <!-- 7. ACT -->
     <section class="act" id="act">
-      <p class="label mono">06 / Take action</p>
+      <p class="label mono"><svg class="ico" aria-hidden="true"><use href="#i-grid"/></svg>06 / Take action</p>
       <h2>Two minutes. <span class="nowrap">Two things.</span></h2>
 
       <div class="act-grid">
         <div class="act-block mp">
+          <svg class="ico ico-lg" aria-hidden="true"><use href="#i-mp"/></svg>
           <h3><span class="step-num mono">A</span> Write to your MP</h3>
           <p>Enter your postcode. We'll find your MP and give you a letter you can edit before you send it.</p>
           <form class="mp-form" novalidate>
@@ -256,6 +276,7 @@
         </div>
 
         <div class="act-block join">
+          <svg class="ico ico-lg" aria-hidden="true"><use href="#i-join"/></svg>
           <h3><span class="step-num mono">B</span> Join the campaign</h3>
           <p>Become a member and we'll keep you posted: new evidence, votes to watch, and when to turn up the pressure.</p>
           <form class="join-form" novalidate>
@@ -274,13 +295,25 @@
 
       <div class="share">
         <p class="mono">Pass it on</p>
-        <button type="button" class="btn ghost share-btn">Share this page</button>
+        <button type="button" class="btn ghost share-btn"><svg class="ico" aria-hidden="true"><use href="#i-share"/></svg>Share this page</button>
       </div>
     </section>
   </main>
 
   <footer class="footer">
-    <p class="wordmark">End<span>Marginal</span>Pricing</p>
+    <svg class="footer-wm" viewBox="0 0 640 310" role="img" aria-labelledby="fwm-t">
+      <title id="fwm-t">End Marginal Pricing</title>
+      <defs>
+        <clipPath id="fwm-L"><polygon points="-40,-40 135.3,-40 88.7,240 -40,240"/></clipPath>
+        <clipPath id="fwm-R"><polygon points="135.3,-40 700,-40 700,240 88.7,240"/></clipPath>
+        <text id="fwm-end" x="0" y="196" font-family="Archivo Black, Arial Black, sans-serif" font-size="262" letter-spacing="-8" textLength="596" lengthAdjust="spacingAndGlyphs">END</text>
+      </defs>
+      <g transform="translate(8,10)">
+        <g clip-path="url(#fwm-R)"><use href="#fwm-end" fill="#16140f"/></g>
+        <g class="fwm-split"><g clip-path="url(#fwm-L)"><use href="#fwm-end" fill="#e5560f"/></g></g>
+        <text x="2" y="290" font-family="Archivo Black, Arial Black, sans-serif" font-size="54" textLength="592" lengthAdjust="spacingAndGlyphs" fill="#16140f">MARGINAL PRICING</text>
+      </g>
+    </svg>
     <div class="sources">
       <p class="mono">Sources</p>
       <ul>
