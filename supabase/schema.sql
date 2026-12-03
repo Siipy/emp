@@ -46,18 +46,51 @@ create table if not exists public.members (
 
 create unique index if not exists members_campaign_email_key on public.members (campaign, lower(email));
 
+-- Country each member signed up from (see country.sql for how it's worked out).
+alter table public.members add column if not exists country        text;
+alter table public.members add column if not exists country_source text;
+
+alter table public.members drop constraint if exists country_shape;
+alter table public.members add  constraint country_shape  check (country is null or country ~ '^[A-Z]{2}$');
+alter table public.members drop constraint if exists country_source_kind;
+alter table public.members add  constraint country_source_kind check (country_source is null or country_source in ('signup', 'admin'));
+
+-- The two-letter country code Cloudflare gives for this request, or null.
+create or replace function public.request_country()
+returns text
+language plpgsql
+stable
+set search_path = ''
+as $$
+declare c text;
+begin
+  begin
+    c := upper(btrim(current_setting('request.headers', true)::json ->> 'cf-ipcountry'));
+  exception when others then
+    return null;
+  end;
+  if c is null or c !~ '^[A-Z]{2}$' or c in ('XX', 'T1') then
+    return null;
+  end if;
+  return c;
+end;
+$$;
+revoke all on function public.request_country() from public, anon, authenticated;
+
 alter table public.campaigns enable row level security;
 alter table public.members   enable row level security;
 revoke all on table public.campaigns from anon, authenticated, public;
 revoke all on table public.members   from anon, authenticated, public;
 
 -- Add a member to one campaign. Returns nothing either way.
+-- Keep this identical to the copy in country.sql.
 create or replace function public.join_campaign(p_campaign text, p_email text, p_first_name text, p_consent_text text)
 returns void
 language plpgsql
 security definer
 set search_path = ''
 as $$
+declare c text;
 begin
   if p_consent_text is null or btrim(p_consent_text) = '' then
     raise exception 'consent required';
@@ -65,8 +98,12 @@ begin
   if not exists (select 1 from public.campaigns where slug = p_campaign) then
     raise exception 'unknown campaign';
   end if;
-  insert into public.members (campaign, email, first_name, consent_text)
-  values (p_campaign, lower(btrim(p_email)), nullif(btrim(p_first_name), ''), btrim(p_consent_text))
+  if p_campaign in ('federalise-europe') then
+    c := public.request_country();
+  end if;
+  insert into public.members (campaign, email, first_name, consent_text, country, country_source)
+  values (p_campaign, lower(btrim(p_email)), nullif(btrim(p_first_name), ''), btrim(p_consent_text),
+          c, case when c is null then null else 'signup' end)
   on conflict (campaign, (lower(email))) do nothing;
 end;
 $$;
