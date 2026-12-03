@@ -257,7 +257,50 @@ section { padding: clamp(80px, 14vh, 160px) var(--gutter) clamp(80px, 14vh, 160p
 .fix-cols p:first-child::first-letter { font-family: var(--f-display); font-weight: 900; font-size: 4.2em; float: left; line-height: .8; margin: .05em .08em 0 0; color: var(--paper); }
 
 /* ---------- Act ---------- */
-.act { border-top: 0; }
+/* ---------- The solution: contracts for difference ---------- */
+.cfd-title { max-width: 16ch; font-size: clamp(44px, 7vw, 112px); margin-bottom: 1.6rem; }
+.cfd-lede { max-width: 36em; font-size: 1.15em; color: var(--ink-2); margin: 0 0 clamp(40px, 7vh, 72px); }
+.cfd-lede strong { color: var(--ink); }
+.cfd-explainer { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.3fr); gap: clamp(28px, 5vw, 72px); align-items: start; max-width: 1240px; }
+.cfd-steps { list-style: none; margin: 0; padding: 0; counter-reset: cfd; }
+.cfd-steps li { counter-increment: cfd; padding: 18px 0 18px 44px; border-top: 1px solid var(--rule); position: relative; }
+.cfd-steps li::before { content: "0" counter(cfd); position: absolute; left: 0; top: 22px; font-family: var(--f-mono); font-size: 12px; color: var(--ink-3); }
+.cfd-steps h3 { font-size: clamp(22px, 2.4vw, 30px); margin-bottom: .4rem; }
+.cfd-steps p { margin: 0; color: var(--ink-2); max-width: 30em; }
+.cfd-steps li:nth-child(2) h3 { color: var(--gas); }
+.cfd-steps li:nth-child(3) h3, .cfd-steps li:nth-child(4) h3 { color: var(--green); }
+.cfd-chart { margin: 0; position: sticky; top: 90px; }
+.cfd-chart svg { width: 100%; height: auto; display: block; overflow: visible; }
+.cfd-chart figcaption { color: var(--ink-3); margin-top: 10px; }
+.cfd-market { fill: none; stroke: var(--gas); stroke-width: 3; stroke-linecap: round; stroke-dasharray: 1; stroke-dashoffset: 1; transition: stroke-dashoffset 2s var(--ease) .3s; }
+.cfd-strike { stroke: var(--green); stroke-width: 3; stroke-dasharray: 1; stroke-dashoffset: 1; transition: stroke-dashoffset 1s var(--ease); }
+.cfd-area { opacity: 0; transition: opacity .8s var(--ease) 2.1s; }
+.cfd-area.payback { fill: var(--gas-soft); }
+.cfd-area.topup { fill: var(--green-3); }
+.cfd-tag { font-family: var(--f-mono); font-size: 12px; paint-order: stroke; stroke: var(--paper); stroke-width: 5px; stroke-linejoin: round; text-transform: uppercase; letter-spacing: .04em; opacity: 0; transition: opacity .6s 2.4s; }
+.strike-tag { fill: var(--green); font-weight: 600; transition-delay: .9s; }
+.market-tag { fill: var(--gas); font-weight: 600; transition-delay: 1.8s; }
+.payback-tag, .topup-tag { fill: var(--ink); }
+.cfd-chart.drawn .cfd-market, .cfd-chart.drawn .cfd-strike { stroke-dashoffset: 0; }
+.cfd-chart.drawn .cfd-area { opacity: .75; }
+.cfd-chart.drawn .cfd-tag { opacity: 1; }
+html:not(.js) .cfd-market, html:not(.js) .cfd-strike { stroke-dashoffset: 0; }
+html:not(.js) .cfd-area { opacity: .75; }
+html:not(.js) .cfd-tag { opacity: 1; }
+.cfd-asks { margin-top: clamp(60px, 10vh, 110px); max-width: 1240px; }
+.ask-list { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(auto-fit, minmax(260px, 1fr)); gap: 0; border-top: 1.5px solid var(--ink); }
+.ask-list li { padding: 24px clamp(16px, 2vw, 28px) 8px 0; }
+.ask-list li + li { padding-left: clamp(16px, 2vw, 28px); border-left: 1px solid var(--rule); }
+.ask-num { font-family: var(--f-display); font-weight: 900; font-size: 64px; line-height: 1; color: var(--green); display: block; margin-bottom: 10px; }
+.ask-list h3 { font-size: clamp(24px, 2.4vw, 32px); margin-bottom: .6rem; }
+.ask-list p { margin: 0; color: var(--ink-2); }
+@media (max-width: 860px) {
+  .cfd-explainer { grid-template-columns: 1fr; }
+  .cfd-chart { position: static; order: -1; }
+  .ask-list li + li { padding-left: 0; border-left: 0; border-top: 1px solid var(--rule); }
+}
+
+.act { border-top: 1px solid var(--rule); }
 .act h2 { margin-bottom: clamp(40px, 7vh, 70px); }
 .act-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 0; border: 1.5px solid var(--ink); max-width: 1200px; }
 .act-block { padding: clamp(22px, 3.5vw, 44px); }

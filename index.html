@@ -31,7 +31,7 @@
     <nav>
       <a href="#mix">Right now</a>
       <a href="#how">How it works</a>
-      <a href="#fix">The fix</a>
+      <a href="#solution">The solution</a>
       <a href="#act" class="nav-cta">Take action</a>
     </nav>
   </header>
@@ -161,14 +161,74 @@
       </div>
       <div class="fix-cols">
         <p>This system was built in 1990 for a grid run on coal and gas. Renewables cost a lot to build but almost nothing to run, so pricing them like a gas plant makes no sense. The grid changed. The rules didn't.</p>
-        <p>In 2025 the government reviewed the market and chose to keep marginal pricing. We think that was the wrong call. Its 2026 plans offer existing wind and solar farms fixed-price contracts, but they are voluntary, still out for consultation, and not yet law.</p>
-        <p>We want electricity from renewables priced on what it actually costs, not on what gas costs. The more wind and solar we build, the more of that saving should reach your bill. Right now, the link to gas stops it.</p>
+        <p>In 2025 the government reviewed the market and chose to keep marginal pricing. In April 2026 it promised to offer older wind and solar farms fixed-price contracts. That's a real step, but the contracts are voluntary, the first auction isn't planned until 2027, and nothing makes anyone sign.</p>
+        <p>We want electricity from clean power priced on what it actually costs, not on what gas costs. The more wind and solar we build, the more of that saving should reach your bill. Right now, the link to gas stops it.</p>
       </div>
     </section>
 
-    <!-- 6. ACT -->
+    <!-- 6. THE SOLUTION: contracts for difference -->
+    <section class="cfd" id="solution">
+      <p class="label mono">05 / The solution</p>
+      <h2 class="cfd-title">Stop gas setting the price of <span class="wind-word">clean&nbsp;power.</span></h2>
+      <p class="cfd-lede">We already have the tool. It's called a <strong>Contract for Difference</strong>, and every new wind farm Britain builds is already on one. We want every clean power station on one.</p>
+
+      <div class="cfd-explainer">
+        <ol class="cfd-steps">
+          <li><h3>Agree a fair, fixed price.</h3><p>A wind farm wins a contract at a set "strike price" that covers what it costs to build and run. In January 2026 new offshore wind won contracts at about <strong>£91 per MWh</strong>. The government puts a new gas plant at around £147.</p></li>
+          <li><h3>When gas pushes the market price up…</h3><p>…the generator pays the difference back. That money flows to suppliers and comes off everyone's bills.</p></li>
+          <li><h3>When the market price falls…</h3><p>…the generator is topped up to the strike price. Investors get certainty, so they can borrow cheaply and build more.</p></li>
+          <li><h3>Either way, clean power earns what it costs.</h3><p>Not what gas costs. When gas spikes, the extra a wind farm would have earned comes back to bill payers instead of becoming a windfall.</p></li>
+        </ol>
+        <figure class="cfd-chart">
+          <svg viewBox="0 0 640 320" role="img" aria-label="Contract for Difference: the market price swings with gas, the generator is always paid the fixed strike price, paying back when the market is above it and topped up when below">
+            <defs>
+              <clipPath id="cfd-above"><rect x="40" y="0" width="600" height="160" /></clipPath>
+              <clipPath id="cfd-below"><rect x="40" y="160" width="600" height="160" /></clipPath>
+            </defs>
+            <g class="axes">
+              <line x1="40" y1="290" x2="620" y2="290" />
+              <line x1="40" y1="290" x2="40" y2="20" />
+              <text x="620" y="314" class="axis-label" text-anchor="end">Time →</text>
+              <text x="-155" y="28" class="axis-label" transform="rotate(-90)" text-anchor="middle">£/MWh</text>
+            </g>
+            <path class="cfd-area payback" clip-path="url(#cfd-above)" d="M40 200 C 90 190, 120 80, 170 90 S 250 230, 300 215 S 380 40, 430 55 S 520 250, 560 225 S 600 140, 620 120 L620 160 L40 160 Z" />
+            <path class="cfd-area topup" clip-path="url(#cfd-below)" d="M40 200 C 90 190, 120 80, 170 90 S 250 230, 300 215 S 380 40, 430 55 S 520 250, 560 225 S 600 140, 620 120 L620 160 L40 160 Z" />
+            <path class="cfd-market" pathLength="1" d="M40 200 C 90 190, 120 80, 170 90 S 250 230, 300 215 S 380 40, 430 55 S 520 250, 560 225 S 600 140, 620 120" />
+            <line class="cfd-strike" x1="40" y1="160" x2="620" y2="160" pathLength="1" />
+            <text class="cfd-tag strike-tag" x="56" y="152">Strike price: what the generator gets</text>
+            <text class="cfd-tag market-tag" x="448" y="44">Market price, set by gas</text>
+            <text class="cfd-tag payback-tag" x="420" y="128" text-anchor="middle">Pays back</text>
+            <text class="cfd-tag topup-tag" x="290" y="190" text-anchor="middle">Topped up</text>
+          </svg>
+          <figcaption class="mono">Illustrative. Strike prices rise with inflation each year.</figcaption>
+        </figure>
+      </div>
+
+      <div class="cfd-asks">
+        <p class="label mono">What we're asking for</p>
+        <ol class="ask-list">
+          <li>
+            <span class="ask-num">1</span>
+            <h3>Put all clean power on a fixed price.</h3>
+            <p>Older wind, solar and other low-carbon plants on the Renewables Obligation make around a third of Britain's power, and they still sell at the gas-set price. The government's plan to offer them contracts is voluntary. Make the switch the default, at a fair price, and bring existing nuclear in too.</p>
+          </li>
+          <li>
+            <span class="ask-num">2</span>
+            <h3>Keep backup tools ready.</h3>
+            <p>Other ideas can help alongside contracts: a separate "green power pool" that sells clean power at its own price, or a cap on the gas price used for power, as Spain and Portugal ran from 2022. Their cap did lower wholesale prices, but it also raised gas burn and exports, so it's a crisis measure, not a fix.</p>
+          </li>
+          <li>
+            <span class="ask-num">3</span>
+            <h3>Don't just switch to "pay what you bid".</h3>
+            <p>Paying each generator its own bid sounds like it ends the problem. It doesn't: wind farms would simply bid what they expect gas to set the price at, so bills barely move. The answer is to take clean power out of the gas auction altogether, and that's what a fixed-price contract does.</p>
+          </li>
+        </ol>
+      </div>
+    </section>
+
+    <!-- 7. ACT -->
     <section class="act" id="act">
-      <p class="label mono">05 / Take action</p>
+      <p class="label mono">06 / Take action</p>
       <h2>Two minutes. <span class="nowrap">Two things.</span></h2>
 
       <div class="act-grid">
@@ -229,6 +289,9 @@
         <li>Gas making about a third of electricity: UKERC 2025 review, reported by <a href="https://www.carbonbrief.org/expensive-gas-still-biggest-driver-of-high-uk-electricity-bills-says-ukerc/" target="_blank" rel="noopener">Carbon Brief</a> (28 Jan 2026).</li>
         <li>2025 decision to keep a single national price: <a href="https://www.gov.uk/government/news/government-sets-out-reforms-to-create-a-fair-secure-affordable-and-efficient-electricity-system" target="_blank" rel="noopener">gov.uk</a> (Jul 2025).</li>
         <li>£112 of the bill rise since 2021 due to gas-driven wholesale prices: <a href="https://ukerc.ac.uk/publications/the-price-of-power-wholesale-market-price-formation-policy-costs-and-domestic-electricity-bills-in-britain/" target="_blank" rel="noopener">UKERC, The Price of Power</a> (Nov 2025).</li>
+        <li>Voluntary fixed-price contracts for existing low-carbon generators (about a third of supply, first allocation intended in 2027): <a href="https://www.gov.uk/government/news/decisive-action-to-break-influence-of-gas-on-electricity-prices" target="_blank" rel="noopener">gov.uk</a> and <a href="https://www.carbonbrief.org/qa-how-the-uk-government-aims-to-break-link-between-gas-and-electricity-prices" target="_blank" rel="noopener">Carbon Brief</a> (21 Apr 2026).</li>
+        <li>Offshore wind strike price of £91.20/MWh in 2024 prices, and the government's £147/MWh estimate for new gas: <a href="https://www.gov.uk/government/publications/contracts-for-difference-cfd-allocation-round-7-results/contracts-for-difference-allocation-round-7-results-accessible-webpage" target="_blank" rel="noopener">CfD Allocation Round 7 results</a> and <a href="https://www.carbonbrief.org/qa-what-uks-record-auction-for-offshore-wind-means-for-bills-and-clean-power-by-2030" target="_blank" rel="noopener">Carbon Brief</a> (Jan 2026).</li>
+        <li>Effects of the Iberian gas price cap: <a href="https://www.energy.cam.ac.uk/research-highlight-iberian-exception-what-was-cost-distorting-electricity-markets-during-2021-23" target="_blank" rel="noopener">University of Cambridge</a>, Energy Economics (2026).</li>
         <li>MP lookup: <a href="https://members-api.parliament.uk/" target="_blank" rel="noopener">UK Parliament Members API</a>.</li>
       </ul>
     </div>
