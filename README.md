@@ -86,3 +86,18 @@ admin/analytics.html     the dashboard
 **What it records:** page, title, external referrer, utm tags, country (Cloudflare's `cf-ipcountry`), device, browser, OS, language, time the page was on screen, scroll depth, and events: sign-ups, enquiries, shares, outbound/email/phone clicks, downloads and form submits. Nothing is stored on the visitor's device. A visitor is a hash of IP + user agent with a salt that is replaced daily, and the IP is never stored. Rows older than 25 months are deleted.
 
 **Custom events:** mark an element with `data-track="Event name"` (any `data-track-*` attribute becomes a detail, `data-track-goal` makes it a conversion), or call `window.track("Name", { key: "value" }, true)` from code. Add `?notrack` to a URL and that page view is not counted (one page at a time).
+
+## HQ: the phone dashboard
+
+`admin/app/` is a private dashboard for Dylan's phone covering every site: who's on the sites now, visitors today, new members per list, enquiries waiting (Ascot and dylanalcoy.com), the campaign inbox, privacy requests, unpaid invoices and upcoming shoots.
+
+Open **https://endmarginalpricing.org/admin/app/** in Chrome on Android, sign in, then **⋮ → Install app**. It opens full screen from its own icon.
+
+```
+admin/app/index.html            layout and styles
+admin/app/app.js                sign-in and every screen (no library, no build step)
+admin/app/sw.js                 keeps the app shell available offline; never caches data
+admin/app/manifest.webmanifest  name and icons for "Install app"
+```
+
+It reads from two Supabase projects with your own admin sign-in: this one (members, emails, analytics) and the dylanalcoy.com one (enquiries, chats, projects). One form tries the same email and password on both; if they differ, add the second from the account screen. It only ever uses the public publishable keys, and each project's row-level security decides what it can see. The campaign sign-in is shared with `/admin/`. The only change it can make is marking an enquiry replied, closed or waiting.

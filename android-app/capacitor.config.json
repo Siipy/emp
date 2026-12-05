@@ -1,0 +1,8 @@
+{
+  "appId": "com.siipy.hq",
+  "appName": "HQ",
+  "webDir": "www",
+  "android": {
+    "backgroundColor": "#141412"
+  }
+}
