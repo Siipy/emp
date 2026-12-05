@@ -1,0 +1,94 @@
+# Builds the HQ dashboard (admin/app) into an Android APK and publishes it as a GitHub release.
+# Runs when the app changes on main, or by hand from Actions → "Build HQ Android app" → Run workflow.
+# Signing: add the repo secrets HQ_KEYSTORE_BASE64, HQ_KEYSTORE_PASSWORD and HQ_KEY_ALIAS
+# (see android-app/README.md) so every build installs over the last one. Without them it builds a
+# debug-signed APK, which works but may need the old one uninstalled before an update.
+name: Build HQ Android app
+
+on:
+  push:
+    branches: [main]
+    paths: ["admin/app/**", "android-app/**", ".github/workflows/android-apk.yml"]
+  pull_request:
+    paths: ["admin/app/**", "android-app/**", ".github/workflows/android-apk.yml"]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: hq-android
+  cancel-in-progress: true
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    env:
+      HAS_SIGNING_KEY: ${{ secrets.HQ_KEYSTORE_BASE64 != '' }}
+    defaults:
+      run:
+        working-directory: android-app
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+          cache-dependency-path: android-app/package-lock.json
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 21
+
+      - uses: android-actions/setup-android@v3
+
+      - name: Install
+        run: npm ci --no-audit --no-fund
+
+      - name: Create the Android project and pack the app inside it
+        run: |
+          npm run copy-web
+          npx cap add android
+          npx capacitor-assets generate --android --iconBackgroundColor '#16140f' --iconBackgroundColorDark '#16140f' --splashBackgroundColor '#141412' --splashBackgroundColorDark '#141412'
+          npx cap sync android
+          sed -i "s/versionCode [0-9]*/versionCode ${{ github.run_number }}/; s/versionName \"[^\"]*\"/versionName \"1.${{ github.run_number }}\"/" android/app/build.gradle
+
+      - name: Build (signed)
+        if: env.HAS_SIGNING_KEY == 'true'
+        env:
+          HQ_KEYSTORE_BASE64: ${{ secrets.HQ_KEYSTORE_BASE64 }}
+          HQ_KEYSTORE_PASSWORD: ${{ secrets.HQ_KEYSTORE_PASSWORD }}
+          HQ_KEY_ALIAS: ${{ secrets.HQ_KEY_ALIAS }}
+        run: |
+          echo "$HQ_KEYSTORE_BASE64" | base64 -d > "$RUNNER_TEMP/hq.jks"
+          cd android && ./gradlew --no-daemon assembleRelease \
+            -Pandroid.injected.signing.store.file="$RUNNER_TEMP/hq.jks" \
+            -Pandroid.injected.signing.store.password="$HQ_KEYSTORE_PASSWORD" \
+            -Pandroid.injected.signing.key.alias="$HQ_KEY_ALIAS" \
+            -Pandroid.injected.signing.key.password="$HQ_KEYSTORE_PASSWORD"
+          cp app/build/outputs/apk/release/app-release.apk "$GITHUB_WORKSPACE/HQ.apk"
+          rm -f "$RUNNER_TEMP/hq.jks"
+
+      - name: Build (debug-signed, no signing secrets yet)
+        if: env.HAS_SIGNING_KEY != 'true'
+        run: |
+          cd android && ./gradlew --no-daemon assembleDebug
+          cp app/build/outputs/apk/debug/app-debug.apk "$GITHUB_WORKSPACE/HQ.apk"
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: HQ-apk
+          path: HQ.apk
+
+      - name: Publish as a release
+        if: github.ref == 'refs/heads/main'
+        working-directory: .
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release create "hq-v${{ github.run_number }}" HQ.apk \
+            --title "HQ for Android, build ${{ github.run_number }}" \
+            --notes "Open this page on your phone, tap HQ.apk, then Install. Built from ${{ github.sha }}." \
+            --latest

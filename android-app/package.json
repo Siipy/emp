@@ -1,0 +1,17 @@
+{
+  "name": "hq-android",
+  "private": true,
+  "description": "Packs the HQ dashboard (admin/app) into an Android APK with Capacitor. Built by .github/workflows/android-apk.yml.",
+  "scripts": {
+    "copy-web": "node scripts/copy-web.mjs",
+    "sync": "npm run copy-web && cap sync android"
+  },
+  "dependencies": {
+    "@capacitor/android": "^9.1.0",
+    "@capacitor/core": "^9.1.0"
+  },
+  "devDependencies": {
+    "@capacitor/assets": "^4.0.0",
+    "@capacitor/cli": "^9.1.0"
+  }
+}
