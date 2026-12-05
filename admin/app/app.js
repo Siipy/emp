@@ -188,6 +188,17 @@
     const b = e.target.closest("[data-signin]"); if (b) showLogin(b.dataset.signin);
     const g = e.target.closest("[data-go]"); if (g) { e.preventDefault(); tab(g.dataset.go); }
   });
+  const svg = d => `<svg viewBox="0 0 24 24" width="19" height="19" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${d}</svg>`;
+  const ICON = {
+    users: svg('<circle cx="9" cy="8" r="3.5"/><path d="M2.5 20c1-3.5 3.5-5.5 6.5-5.5s5.5 2 6.5 5.5"/><path d="M16 4.5a3.5 3.5 0 0 1 0 7"/><path d="M18 14.8c1.8.7 3 2.4 3.5 5.2"/>'),
+    chat: svg('<path d="M21 12a8 8 0 0 1-11.6 7.1L4 20l1-4.6A8 8 0 1 1 21 12z"/>'),
+    mail: svg('<rect x="3" y="5" width="18" height="14" rx="2"/><path d="M3 7l9 6 9-6"/>'),
+    shield: svg('<path d="M12 3l8 3v6c0 4.5-3.4 8.3-8 9-4.6-.7-8-4.5-8-9V6z"/>'),
+    alert: svg('<path d="M12 9v4"/><path d="M12 17h.01"/><path d="M10.3 3.9L2.4 18a2 2 0 0 0 1.7 3h15.8a2 2 0 0 0 1.7-3L13.7 3.9a2 2 0 0 0-3.4 0z"/>'),
+    pound: svg('<path d="M17 6.5A4 4 0 0 0 9 8v12"/><path d="M6 13h8"/><path d="M6 20h12"/>'),
+    camera: svg('<path d="M4 8h3l2-3h6l2 3h3v11H4z"/><circle cx="12" cy="13" r="3.5"/>'),
+  };
+  const tile = (icon, color) => `<span class="ico-tile" style="color:${color};background:color-mix(in srgb,${color} 15%,transparent)">${ICON[icon]}</span>`;
   const errCard = (what, e) => `<div class="card small"><span class="err">Couldn't load ${esc(what)}.</span> <span class="muted">${esc(e && e.message || "")}</span></div>`;
   const kpi = (k, v, d, go) => `<${go ? `button data-go="${go}"` : "div"} class="kpi"><div class="k">${k}</div><div class="v">${v}</div><div class="d">${d || "&nbsp;"}</div></${go ? "button" : "div"}>`;
   function change(now, before) {
@@ -238,6 +249,31 @@
       const h = v ? Math.max(2, v / max * (H - 2)) : 0; return h ? `<rect class="bar" x="${i * bw + 1}" y="${H - h}" width="${Math.max(1, bw - 2)}" height="${h}" rx="1.5"/>` : "";
     }).join("")}</svg></div>`;
   }
+  function heroArea(vals) {
+    const W = 300, H = 64, n = vals.length, max = Math.max(1, ...vals);
+    const pts = vals.map((v, i) => [i / (n - 1) * W, H - 4 - v / max * (H - 12)]);
+    const line = pts.map((p, i) => (i ? "L" : "M") + p[0].toFixed(1) + "," + p[1].toFixed(1)).join("");
+    return `<svg viewBox="0 0 ${W} ${H}" preserveAspectRatio="none" aria-hidden="true"><path class="area" d="${line}L${W},${H}L0,${H}Z"/><path class="line" d="${line}"/></svg>`;
+  }
+  // Numbers count up when a screen first draws.
+  const counted = new WeakSet();
+  function countUp(root) {
+    if (matchMedia("(prefers-reduced-motion: reduce)").matches) return;
+    root.querySelectorAll("[data-count]").forEach(el => {
+      const to = Number(el.dataset.count); if (!isFinite(to) || el.dataset.count === "" || counted.has(el)) return;
+      counted.add(el);
+      const t0 = performance.now(), d = 700, from = 0;
+      const step = t => { const k = Math.min(1, (t - t0) / d), e = 1 - Math.pow(1 - k, 3); el.textContent = num(Math.round(from + (to - from) * e)); if (k < 1) requestAnimationFrame(step); };
+      requestAnimationFrame(step);
+    });
+  }
+  let firstDraw = {};
+  function draw(view, html) {
+    const el = $(`[data-view="${view}"]`);
+    el.innerHTML = html;
+    if (!firstDraw[view]) { firstDraw[view] = true; countUp(el); }
+  }
+
   function rowsList(items, valueLabel) {
     if (!items.length) return `<div class="card small muted">Nothing yet.</div>`;
     const max = Math.max(1, ...items.map(r => r.v));
@@ -301,32 +337,45 @@
     const membersToday = M ? M.reduce((n, c) => n + c.today, 0) : null;
     updateInboxBadge((v(inboxNew) || 0) + (newLeads ? newLeads.length : 0));
 
-    let h = `<div class="kpis" style="margin-top:8px">`;
-    h += kpi(`<span class="live-dot"></span>On your sites now`, R ? num(R.live) : "–", R ? "across every tracked site" : "", "traffic");
-    h += kpi("Visitors today", R ? num(R.totals.visitors) : "–", R ? `${plural(R.totals.views, "page view")}` : "", "traffic");
-    h += kpi("New members today", M ? num(membersToday) : "–", M ? `${num(M.reduce((n, c) => n + c.w, 0))} in the last 7 days` : "", "members");
-    h += kpi("Enquiries waiting", newLeads ? num(newLeads.length) : "–", L ? `${plural(leadsToday, "new enquiry", "new enquiries")} today` : "", "inbox");
+    const hr = new Date().getHours();
+    const hello = hr < 5 ? "Up late" : hr < 12 ? "Good morning" : hr < 18 ? "Good afternoon" : "Good evening";
+    const hs = R ? (R.series || []).map(p => Number(p.visitors) || 0) : [];
+    let h = `<div class="hero">
+      ${R ? `<div class="livepill"><span class="live-dot"></span><span data-count="${R.live}">${num(R.live)}</span>&nbsp;live</div>` : ""}
+      <div class="hi">${hello}</div>
+      <div class="big" data-count="${R ? R.totals.visitors : ""}">${R ? num(R.totals.visitors) : "–"}</div>
+      <div class="lbl">${R ? "visitors on your sites today" : "Sign in to the campaign admin to see traffic"}</div>
+      <div class="row2">
+        ${R ? `<div class="mini"><b>${num(R.totals.views)}</b>page views</div>` : ""}
+        ${M ? `<div class="mini"><b>+${num(membersToday)}</b>members today</div>` : ""}
+        ${newLeads ? `<div class="mini"><b>${num(newLeads.length)}</b>enquiries waiting</div>` : ""}
+      </div>
+      ${hs.length > 1 ? heroArea(hs) : ""}
+    </div>`;
+    h += `<div class="kpis" style="margin-top:10px">`;
+    h += kpi(tile("users", "var(--emp)"), M ? `<span data-count="${M.reduce((n, c) => n + c.all, 0)}">${num(M.reduce((n, c) => n + c.all, 0))}</span>` : "–", M ? `members · +${num(M.reduce((n, c) => n + c.w, 0))} this week` : "", "members");
+    h += kpi(tile("chat", "var(--ascot)"), L ? `<span data-count="${leadsToday}">${num(leadsToday)}</span>` : "–", L ? `new ${leadsToday === 1 ? "enquiry" : "enquiries"} today` : "", "inbox");
     h += `</div>`;
 
     // Needs you
     const todo = [];
-    if (newLeads && newLeads.length) todo.push({ go: "inbox", t: `${plural(newLeads.length, "enquiry", "enquiries")} to answer`, s: newLeads.slice(0, 3).map(l => l.name).join(", "), b: newLeads.length });
-    const nIn = v(inboxNew); if (nIn) todo.push({ go: "inbox", t: `${plural(nIn, "new email")} in the campaign inbox`, s: "privacy@, hello@ and replies", b: nIn });
+    if (newLeads && newLeads.length) todo.push({ i: "chat", c: "var(--ascot)", go: "inbox", t: `${plural(newLeads.length, "enquiry", "enquiries")} to answer`, s: newLeads.slice(0, 3).map(l => l.name).join(", "), b: newLeads.length });
+    const nIn = v(inboxNew); if (nIn) todo.push({ i: "mail", c: "var(--series)", go: "inbox", t: `${plural(nIn, "new email")} in the campaign inbox`, s: "privacy@, hello@ and replies", b: nIn });
     const priv = v(privacy); if (priv && priv.length) {
       const over = priv.filter(r => r.due_at && new Date(r.due_at) < new Date()).length;
-      todo.push({ go: "inbox", t: `${plural(priv.length, "privacy request")} open`, s: over ? `${over} overdue` : `next due ${new Date(priv[0].due_at).toLocaleDateString("en-GB", { day: "numeric", month: "short" })}`, b: priv.length, bad: over > 0 });
+      todo.push({ i: "shield", c: "var(--ns)", go: "inbox", t: `${plural(priv.length, "privacy request")} open`, s: over ? `${over} overdue` : `next due ${new Date(priv[0].due_at).toLocaleDateString("en-GB", { day: "numeric", month: "short" })}`, b: priv.length, bad: over > 0 });
     }
-    const wf = v(welcomeFailed); if (wf) todo.push({ href: LINKS.campaignAdmin + "#welcome", t: `${plural(wf, "welcome email")} not delivered`, s: "Retry from the campaign admin", b: wf, bad: true });
-    if (P && P.unpaid.length) todo.push({ href: LINKS.studioAdmin, t: `${plural(P.unpaid.length, "unpaid invoice")}`, s: P.unpaid.slice(0, 3).map(p => `${p.title}${p.payment_amount ? " " + p.payment_amount : ""}`).join(", "), b: P.unpaid.length });
-    if (P && P.shoots.length) todo.push({ href: LINKS.studioAdmin, t: `${plural(P.shoots.length, "shoot")} in the next 2 weeks`, s: P.shoots.slice(0, 2).map(p => `${new Date(p.job_date + "T12:00").toLocaleDateString("en-GB", { weekday: "short", day: "numeric", month: "short" })} · ${p.title}`).join(" · "), b: P.shoots.length, calm: true });
+    const wf = v(welcomeFailed); if (wf) todo.push({ i: "alert", c: "var(--bad)", href: LINKS.campaignAdmin + "#welcome", t: `${plural(wf, "welcome email")} not delivered`, s: "Retry from the campaign admin", b: wf, bad: true });
+    if (P && P.unpaid.length) todo.push({ i: "pound", c: "var(--warn)", href: LINKS.studioAdmin, t: `${plural(P.unpaid.length, "unpaid invoice")}`, s: P.unpaid.slice(0, 3).map(p => `${p.title}${p.payment_amount ? " " + p.payment_amount : ""}`).join(", "), b: P.unpaid.length });
+    if (P && P.shoots.length) todo.push({ i: "camera", c: "var(--emp)", href: LINKS.studioAdmin, t: `${plural(P.shoots.length, "shoot")} in the next 2 weeks`, s: P.shoots.slice(0, 2).map(p => `${new Date(p.job_date + "T12:00").toLocaleDateString("en-GB", { weekday: "short", day: "numeric", month: "short" })} · ${p.title}`).join(" · "), b: P.shoots.length, calm: true });
     h += `<h2>Needs you</h2>`;
     h += todo.length ? `<div class="list">${todo.map(x => `<${x.go ? `button data-go="${x.go}"` : `a href="${x.href}" target="_blank" rel="noopener"`} class="item">
-        <div class="main"><div class="t" style="white-space:normal">${esc(x.t)}</div><div class="s">${esc(x.s || "")}</div></div>
+        ${tile(x.i, x.c)}<div class="main"><div class="t" style="white-space:normal">${esc(x.t)}</div><div class="s">${esc(x.s || "")}</div></div>
         <span class="badge${x.bad ? " bad" : x.calm ? " calm" : ""}">${num(x.b)}</span><span class="chev">›</span></${x.go ? "button" : "a"}>`).join("")}</div>`
       : `<div class="card allclear"><span style="font-size:20px">✓</span> All clear. Nothing waiting for you.</div>`;
 
     // Sites
-    h += `<h2>Your sites <span class="more small"><a href="#traffic" data-go="traffic">Traffic ›</a></span></h2><div class="list">`;
+    h += `<h2>Your sites <span class="more small"><a href="#traffic" data-go="traffic">Traffic ›</a></span></h2><div class="sites">`;
     for (const site of SITES) {
       const camp = M && site.campaign ? M.find(c => c.slug === site.campaign) : null;
       if (site.campaign && M && !camp) continue; // campaign not set up yet (e.g. Night Shift before its SQL runs)
@@ -339,7 +388,7 @@
       if (camp) stats.push(`<div class="stat"><b>${num(camp.all)}</b>members${camp.today ? ` <span class="up">+${num(camp.today)}</span>` : ""}</div>`);
       if (sl) stats.push(`<div class="stat"><b>${num(sl.filter(l => l.status === "new").length)}</b>enquiries waiting</div>`);
       if (a && a.conversions) stats.push(`<div class="stat"><b>${num(a.conversions)}</b>conversions</div>`);
-      h += `<div class="site"><div class="head"><span class="dot" style="background:${site.color}"></span><div class="name">${esc(site.name)} <div class="host">${esc(host)}</div></div></div>
+      h += `<div class="site" style="--c:${site.color}"><div class="head"><span class="dot" style="background:${site.color}"></span><div class="name">${esc(site.name)} <div class="host">${esc(host)}</div></div></div>
         <div class="stats">${stats.join("") || `<div class="stat muted">Sign in to see numbers</div>`}</div></div>`;
     }
     h += `</div>`;
@@ -349,7 +398,7 @@
     failed.forEach(([r, what]) => { h += `<div style="margin-top:10px">${errCard(what, r.e)}</div>`; });
     if (!C.signedIn) h += `<h2>Campaigns</h2>` + signInCard("campaigns");
     if (!S.signedIn) h += `<h2>Ascot and dylanalcoy.com</h2>` + signInCard("studio");
-    el.innerHTML = h;
+    draw("home", h);
   };
 
   function updateInboxBadge(n) { const b = $("#inboxBadge"); b.textContent = n > 99 ? "99+" : n; b.classList.toggle("hidden", !n); }
