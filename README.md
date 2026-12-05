@@ -70,3 +70,19 @@ Settings → Pages → Deploy from branch → `main` / root. For a custom domain
 ## Facts used
 
 Every statistic on the page links to its source in the footer. Keep it that way: don't add claims without a public source.
+
+## Analytics (all four sites)
+
+Cookie-free visitor statistics for endmarginalpricing.org, federalise.eu, ascotphotography.uk and dylanalcoy.com, all stored in this Supabase project. Dashboard: `/admin/analytics.html` (same login as the campaign admin).
+
+```
+supabase/analytics.sql   tables, the three track_* functions the sites call, analytics_report() for the dashboard
+assets/analytics.js      the tracking script; identical copies live in FDRU/assets/, aap/ and web2site/
+admin/analytics.html     the dashboard
+```
+
+**Setup, once:** run `supabase/analytics.sql` in the SQL Editor (after `admin.sql`). Until then the script's calls fail silently and the sites work as normal.
+
+**What it records:** page, title, external referrer, utm tags, country (Cloudflare's `cf-ipcountry`), device, browser, OS, language, time the page was on screen, scroll depth, and events: sign-ups, enquiries, shares, outbound/email/phone clicks, downloads and form submits. Nothing is stored on the visitor's device. A visitor is a hash of IP + user agent with a salt that is replaced daily, and the IP is never stored. Rows older than 25 months are deleted.
+
+**Custom events:** mark an element with `data-track="Event name"` (any `data-track-*` attribute becomes a detail, `data-track-goal` makes it a conversion), or call `window.track("Name", { key: "value" }, true)` from code. Add `?notrack` to a URL and that page view is not counted (one page at a time).
