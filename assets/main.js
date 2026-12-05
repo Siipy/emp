@@ -362,6 +362,7 @@ Yours sincerely,
     joinMsg.textContent = "Signing you up…";
     try {
       await window.empDb.join(email, name, consentText);
+      if (window.track) window.track("Sign-up", { campaign: "end-marginal-pricing" }, true);
       joinMsg.textContent = `Thanks${name ? ", " + name : ""}. You're in. Every email we send has a link to unsubscribe.`;
       joinMsg.classList.add("ok");
       joinForm.reset();
