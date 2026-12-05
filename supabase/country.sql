@@ -45,14 +45,48 @@ end;
 $$;
 revoke all on function public.request_country() from public, anon, authenticated;
 
--- Same as in schema.sql (keep the two copies identical).
-create or replace function public.join_campaign(p_campaign text, p_email text, p_first_name text, p_consent_text text)
+-- ── Invite links ───────────────────────────────────────────────────────────────────
+-- Each new member gets a random invite code, made in their browser (e.g. "k3j9x2ab").
+-- Their share links carry it (?r=k3j9x2ab), and a friend who joins from that link is
+-- recorded as invited by it. invite_count(code) tells the code's owner how many.
+--
+-- Why invite_joins exists: counting new member rows would leak who is already a member
+-- (sign up someone's email with your own code; if your count doesn't move, they were
+-- already on the list). So every join through a code is counted once per email, whether
+-- or not that email was already a member, and only a hash of the email is kept.
+alter table public.members add column if not exists invite_code text;
+alter table public.members add column if not exists invited_by  text;
+alter table public.members drop constraint if exists invite_code_shape;
+alter table public.members add  constraint invite_code_shape check (invite_code is null or invite_code ~ '^[a-z0-9]{8,16}$');
+alter table public.members drop constraint if exists invited_by_shape;
+alter table public.members add  constraint invited_by_shape  check (invited_by  is null or invited_by  ~ '^[a-z0-9]{8,16}$');
+create unique index if not exists members_invite_code_key on public.members (invite_code) where invite_code is not null;
+
+create table if not exists public.invite_joins (
+  code       text not null check (code ~ '^[a-z0-9]{8,16}$'),
+  email_hash text not null,
+  created_at timestamptz not null default now(),
+  primary key (code, email_hash)
+);
+alter table public.invite_joins enable row level security;
+revoke all on table public.invite_joins from anon, authenticated, public;
+
+-- The old four-argument version would sit beside the new one and make calls ambiguous.
+drop function if exists public.join_campaign(text, text, text, text);
+
+-- Add a member to one campaign. Returns nothing either way.
+-- Keep the copies in schema.sql, country.sql and referrals.sql identical.
+create or replace function public.join_campaign(p_campaign text, p_email text, p_first_name text, p_consent_text text,
+                                                p_invite_code text default null, p_invited_by text default null)
 returns void
 language plpgsql
 security definer
 set search_path = ''
 as $$
-declare c text;
+declare
+  c   text;
+  own text := case when p_invite_code ~ '^[a-z0-9]{8,16}$' then p_invite_code end;
+  by_ text := case when p_invited_by  ~ '^[a-z0-9]{8,16}$' then p_invited_by  end;
 begin
   if p_consent_text is null or btrim(p_consent_text) = '' then
     raise exception 'consent required';
@@ -60,17 +94,40 @@ begin
   if not exists (select 1 from public.campaigns where slug = p_campaign) then
     raise exception 'unknown campaign';
   end if;
+  if own is not null and exists (select 1 from public.members where invite_code = own) then
+    own := null;   -- the browser made a code someone already has: go without one
+  end if;
+  if by_ = own then by_ := null; end if;
   if p_campaign in ('federalise-europe') then
     c := public.request_country();
   end if;
-  insert into public.members (campaign, email, first_name, consent_text, country, country_source)
+  insert into public.members (campaign, email, first_name, consent_text, country, country_source, invite_code, invited_by)
   values (p_campaign, lower(btrim(p_email)), nullif(btrim(p_first_name), ''), btrim(p_consent_text),
-          c, case when c is null then null else 'signup' end)
+          c, case when c is null then null else 'signup' end, own, by_)
   on conflict (campaign, (lower(email))) do nothing;
+  if by_ is not null then
+    insert into public.invite_joins (code, email_hash)
+    values (by_, encode(extensions.digest(lower(btrim(p_email)) || ':' || by_, 'sha256'), 'hex'))
+    on conflict do nothing;
+  end if;
 end;
 $$;
-revoke all on function public.join_campaign(text, text, text, text) from public;
-grant execute on function public.join_campaign(text, text, text, text) to anon, authenticated;
+revoke all on function public.join_campaign(text, text, text, text, text, text) from public;
+grant execute on function public.join_campaign(text, text, text, text, text, text) to anon, authenticated;
+
+-- How many people joined through one invite code. The code is the only key: whoever
+-- holds the link can see its count, and nothing else.
+create or replace function public.invite_count(p_code text)
+returns integer
+language sql
+stable
+security definer
+set search_path = ''
+as $$
+  select count(*)::int from public.invite_joins where code = p_code;
+$$;
+revoke all on function public.invite_count(text) from public;
+grant execute on function public.invite_count(text) to anon, authenticated;
 
 -- Admins can change a member's country (and nothing else about them).
 grant update (country, country_source) on table public.members to authenticated;

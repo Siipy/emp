@@ -386,3 +386,18 @@ button:disabled { opacity: .6; cursor: wait; }
   *, *::before, *::after { animation: none !important; transition: none !important; }
   html { scroll-behavior: auto; }
 }
+
+/* ---------- Joining: hero button, invite links, after sign-up ---------- */
+.hero-foot { display: flex; flex-wrap: wrap; align-items: center; gap: 14px 26px; }
+.hero-join { background: var(--green); border-color: var(--green); color: var(--paper); padding: 16px 26px; }
+.hero-join:hover { background: var(--ink); border-color: var(--ink); }
+.hero-count { margin: 0; color: var(--ink-2); }
+.hero-count[hidden], .invited[hidden], .joined[hidden], .invite-note[hidden] { display: none; }
+.hero-foot .scroll-cue { margin-left: auto; }
+#join { scroll-margin-top: 90px; }
+.invited { border-left: 4px solid var(--green); padding: 8px 0 8px 14px; color: var(--ink); font-weight: 600; }
+.joined { margin-top: 18px; border-top: 1.5px solid var(--ink); padding-top: 18px; }
+.joined-h { font-size: 1.35em; font-weight: 700; color: var(--green); margin: 0 0 8px; }
+.joined-share { display: flex; flex-wrap: wrap; gap: 10px; margin: 16px 0; }
+.invite-note a { color: var(--green); word-break: break-all; }
+@media (max-width: 700px) { .hero-foot .scroll-cue { margin-left: 0; } }
