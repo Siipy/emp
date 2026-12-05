@@ -24,6 +24,7 @@
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Big+Shoulders+Display:wght@500;700;900&family=Newsreader:ital,opsz,wght@0,6..72,400;0,6..72,600;1,6..72,400&family=JetBrains+Mono:wght@400;600&family=Archivo+Black&display=swap" rel="stylesheet">
   <link rel="stylesheet" href="assets/style.css">
+  <script src="/assets/analytics.js" defer></script>
 </head>
 <body>
   <div class="grain" aria-hidden="true"></div>
@@ -52,7 +53,7 @@
       <a href="#mix">Right now</a>
       <a href="#how">How it works</a>
       <a href="#solution">The solution</a>
-      <a href="#act" class="nav-cta">Take action</a>
+      <a href="#act" class="nav-cta" data-track="Take action click" data-track-place="header">Take action</a>
     </nav>
   </header>
 
@@ -256,7 +257,7 @@
           <svg class="ico ico-lg" aria-hidden="true"><use href="#i-mp"/></svg>
           <h3><span class="step-num mono">A</span> Write to your MP</h3>
           <p>Enter your postcode. We'll find your MP and give you a letter you can edit before you send it.</p>
-          <form class="mp-form" novalidate>
+          <form class="mp-form" novalidate data-track-form="Find my MP">
             <label for="postcode" class="mono">Postcode</label>
             <div class="field-row">
               <input id="postcode" name="postcode" autocomplete="postal-code" placeholder="e.g. SW1A 0AA" required>
@@ -269,8 +270,8 @@
             <label for="letter-body" class="mono">Your letter</label>
             <textarea id="letter-body" rows="12"></textarea>
             <div class="letter-actions">
-              <a class="btn send-mail" href="#">Open in my email</a>
-              <button type="button" class="btn ghost copy-letter">Copy letter</button>
+              <a class="btn send-mail" href="#" data-track="Email to MP opened">Open in my email</a>
+              <button type="button" class="btn ghost copy-letter" data-track="Letter copied">Copy letter</button>
             </div>
             <p class="small">Tip: MPs give more weight to letters in your own words. Add a line about how your bills have affected you, and include your full address so they know you're a constituent.</p>
           </div>
@@ -280,7 +281,7 @@
           <svg class="ico ico-lg" aria-hidden="true"><use href="#i-join"/></svg>
           <h3><span class="step-num mono">B</span> Join the campaign</h3>
           <p>Become a member and we'll keep you posted: new evidence, votes to watch, and when to turn up the pressure.</p>
-          <form class="join-form" novalidate>
+          <form class="join-form" novalidate data-track-form="Sign-up">
             <label for="j-name" class="mono">First name</label>
             <input id="j-name" name="name" autocomplete="given-name">
             <label for="j-email" class="mono">Email</label>
@@ -296,7 +297,7 @@
 
       <div class="share">
         <p class="mono">Pass it on</p>
-        <button type="button" class="btn ghost share-btn"><svg class="ico" aria-hidden="true"><use href="#i-share"/></svg>Share this page</button>
+        <button type="button" class="btn ghost share-btn" data-track="Share"><svg class="ico" aria-hidden="true"><use href="#i-share"/></svg>Share this page</button>
       </div>
     </section>
   </main>
