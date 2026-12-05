@@ -68,6 +68,8 @@
       </h1>
       <p class="hero-lede">Britain's electricity price is set by the most expensive power station switched on, and most of the time that is gas. So when gas gets expensive, every unit you buy gets expensive, even the ones made by the wind and the sun.</p>
       <div class="hero-foot">
+        <a href="#join" class="btn hero-join" data-track="Join click" data-track-place="hero">Join the campaign</a>
+        <p class="hero-count mono" id="heroCount" hidden></p>
         <a href="#mix" class="scroll-cue mono">See what's on the grid right now <span aria-hidden="true">↓</span></a>
       </div>
     </section>
@@ -277,10 +279,11 @@
           </div>
         </div>
 
-        <div class="act-block join">
+        <div class="act-block join" id="join">
           <svg class="ico ico-lg" aria-hidden="true"><use href="#i-join"/></svg>
           <h3><span class="step-num mono">B</span> Join the campaign</h3>
           <p>Become a member and we'll keep you posted: new evidence, votes to watch, and when to turn up the pressure.</p>
+          <p class="invited" id="invited" hidden>A friend sent you here. Join them: it takes ten seconds.</p>
           <form class="join-form" novalidate data-track-form="Sign-up">
             <label for="j-name" class="mono">First name</label>
             <input id="j-name" name="name" autocomplete="given-name">
@@ -292,6 +295,16 @@
             <p class="form-msg mono" aria-live="polite"></p>
             <p class="small form-note">Membership is free. We only use your details to email you about this campaign and never share or sell them. <a href="privacy.html">Privacy policy</a>.</p>
           </form>
+          <div class="joined" id="joined" hidden aria-live="polite">
+            <p class="joined-h" id="joinedTitle">You're in.</p>
+            <p>Bills only come down if enough people push. Send this to two or three people who pay an electricity bill.</p>
+            <div class="joined-share">
+              <button type="button" class="btn" id="jShare" data-track="Share" data-track-method="share sheet" data-track-place="after sign-up">Share</button>
+              <a class="btn ghost" id="jWa" href="#" target="_blank" rel="noopener" data-track="Share" data-track-method="whatsapp" data-track-place="after sign-up">WhatsApp</a>
+              <button type="button" class="btn ghost" id="jCopy" data-track="Share" data-track-method="copy link" data-track-place="after sign-up">Copy link</button>
+            </div>
+            <p class="small invite-note" id="inviteNote" hidden></p>
+          </div>
         </div>
       </div>
 
