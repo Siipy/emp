@@ -4,12 +4,19 @@
   document.documentElement.classList.add("js");
   const reduceMotion = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
 
+  /* ---------- Invite links ----------
+     ?r=<code> is the member who sent this visitor; ?mine=<code> is a member checking their own link.
+     Needs supabase/referrals.sql; without it everything still works, just without the counts. */
+  const CODE_RE = /^[a-z0-9]{8,16}$/, qs = new URLSearchParams(location.search);
+  let invitedBy = CODE_RE.test(qs.get("r") || "") ? qs.get("r") : "";
+  const mine = CODE_RE.test(qs.get("mine") || "") ? qs.get("mine") : "";
+
   /* ---------- Clean URL ----------
      Links from Instagram, Facebook etc. arrive with utm_* / fbclid tags. Drop them
      from the address bar so they aren't copied on, keeping any #section anchor. */
   try {
     const u = new URL(location.href);
-    const tracking = [...u.searchParams.keys()].filter(k => /^(utm_|fbclid$|gclid$|gbraid$|wbraid$|msclkid$|igshid$|mc_[ce]id$|_ga$|ref$|ref_src$)/i.test(k));
+    const tracking = [...u.searchParams.keys()].filter(k => /^(utm_|fbclid$|gclid$|gbraid$|wbraid$|msclkid$|igshid$|mc_[ce]id$|_ga$|ref$|ref_src$|r$)/i.test(k));
     if (tracking.length) {
       tracking.forEach(k => u.searchParams.delete(k));
       history.replaceState(history.state, "", u.pathname + u.search + u.hash);
@@ -360,22 +367,65 @@ Yours sincerely,
     }
     joinBtn.disabled = true;
     joinMsg.textContent = "Signing you up…";
+    const code = newCode();
     try {
-      await window.empDb.join(email, name, consentText);
-      if (window.track) window.track("Sign-up", { campaign: "end-marginal-pricing" }, true);
-      joinMsg.textContent = `Thanks${name ? ", " + name : ""}. You're in. Every email we send has a link to unsubscribe.`;
-      joinMsg.classList.add("ok");
+      await window.empDb.join(email, name, consentText, code, invitedBy);
+      if (window.track) window.track("Sign-up", { campaign: "end-marginal-pricing", invited: invitedBy ? "yes" : "no" }, true);
+      joinMsg.textContent = "";
       joinForm.reset();
+      showJoined(name ? `Thanks, ${name.split(" ")[0]}. You're in.` : "Thanks. You're in.", code);
     } catch (_) {
       joinMsg.textContent = "Something went wrong and you weren't signed up. Please try again in a minute.";
       joinMsg.classList.add("err");
     } finally { joinBtn.disabled = false; }
   });
 
+  /* ---------- After joining: share with your own invite link ---------- */
+  // Always share the canonical address, never the URL this visitor arrived on. After joining it
+  // carries the member's invite code, so friends who join through it are counted for them.
+  const home = document.querySelector('link[rel="canonical"]')?.href || "https://endmarginalpricing.org/";
+  const shareText = "You're paying gas prices for wind power. I've joined the campaign to fix it:";
+  let shareUrl = home;
+  function newCode() { const a = "abcdefghijkmnpqrstuvwxyz23456789", b = new Uint8Array(10); crypto.getRandomValues(b); return [...b].map(x => a[x % a.length]).join(""); }
+  function showJoined(title, code) {
+    shareUrl = home + "?r=" + code;
+    $("#jWa").href = "https://wa.me/?text=" + encodeURIComponent(shareText + " " + shareUrl);
+    const own = home + "?mine=" + code, note = $("#inviteNote");
+    note.innerHTML = `Everyone who joins through your links is counted for you. See your count any time at <a href="${own}#join">${escapeHtml(own.replace(/^https:\/\//, ""))}</a>`;
+    note.hidden = false;
+    $("#joinedTitle").textContent = title;
+    joinForm.hidden = true; $("#invited").hidden = true; $("#joined").hidden = false;
+    invitedBy = code; // anyone else signed up from this page counts as theirs
+  }
+  $("#jShare").addEventListener("click", () => {
+    if (navigator.share) navigator.share({ title: "End Marginal Pricing", text: shareText, url: shareUrl }).catch(() => {});
+    else $("#jCopy").click();
+  });
+  $("#jCopy").addEventListener("click", async e => {
+    const b = e.currentTarget;
+    try { await navigator.clipboard.writeText(shareUrl); b.textContent = "Copied"; } catch (_) { b.textContent = "Copy failed"; }
+    setTimeout(() => (b.textContent = "Copy link"), 1800);
+  });
+  if (invitedBy) { $("#invited").hidden = false; if (window.track) window.track("Invite visit"); }
+  if (mine && window.empDb && window.empDb.ready) {
+    window.empDb.invites(mine).then(n => {
+      if (typeof n !== "number") return;
+      showJoined(n ? `${n.toLocaleString("en-GB")} ${n === 1 ? "person has" : "people have"} joined through your link.` : "Nobody has joined through your link yet. Send it to three people.", mine);
+      if (!location.hash) setTimeout(() => $("#join").scrollIntoView({ block: "center" }), 400);
+    }).catch(() => {}); // no invite links in the database yet: the page works as normal
+  }
+
+  /* ---------- Member count in the hero (only once it's worth showing) ---------- */
+  if (window.empDb && window.empDb.ready) {
+    window.empDb.count().then(n => {
+      if (typeof n !== "number" || n < 50) return;
+      const hc = $("#heroCount"); hc.textContent = `${n.toLocaleString("en-GB")} members so far`; hc.hidden = false;
+    }).catch(() => {});
+  }
+
   /* ---------- Share ---------- */
   $(".share-btn").addEventListener("click", async e => {
-    // Always share the canonical address, never the URL this visitor arrived on.
-    const url = document.querySelector('link[rel="canonical"]')?.href || "https://endmarginalpricing.org/";
+    const url = shareUrl;
     const data = { title: "End Marginal Pricing", text: "You're paying gas prices for wind power.", url };
     try {
       if (navigator.share) await navigator.share(data);
