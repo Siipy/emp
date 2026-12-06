@@ -133,3 +133,9 @@ shows in **Members**; if any weren't delivered, the Welcome email tab offers **T
   header that Gmail and Yahoo show as an "Unsubscribe" button. Both delete the member straight away.
 - **Volume**: Resend's free plan has a daily and monthly cap (check https://resend.com/pricing). When a
   list outgrows it, upgrade before sending, or the send will report failures for the extra emails.
+
+## Contributor approval emails
+
+Helpers → **Approve and email…** previews and sends a one-off "you're accepted" email (from news@federalise.eu,
+with a button to federalise.eu/contributor/). It needs `supabase/approval.sql` run once, and the updated
+`admin-email` function deployed (paste `supabase/functions/admin-email/index.ts` and Deploy updates). No new secrets.
