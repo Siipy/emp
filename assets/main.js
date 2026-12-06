@@ -355,7 +355,7 @@ Yours sincerely,
   const joinForm = $(".join-form"), joinMsg = $(".form-msg", joinForm), joinBtn = $("button[type=submit]", joinForm);
   joinForm.addEventListener("submit", async e => {
     e.preventDefault();
-    const email = $("#j-email").value.trim(), consent = joinForm.consent.checked, name = $("#j-name").value.trim();
+    const region = joinForm.region.value, email = $("#j-email").value.trim(), consent = joinForm.consent.checked, name = $("#j-name").value.trim();
     const consentText = $(".consent-text", joinForm).textContent.replace(/\s+/g, " ").trim();
     joinMsg.className = "form-msg mono";
     if (joinForm.website.value) return; // honeypot: bots fill hidden fields
@@ -369,8 +369,8 @@ Yours sincerely,
     joinMsg.textContent = "Signing you up…";
     const code = newCode();
     try {
-      await window.empDb.join(email, name, consentText, code, invitedBy);
-      if (window.track) window.track("Sign-up", { campaign: "end-marginal-pricing", invited: invitedBy ? "yes" : "no" }, true);
+      await window.empDb.join(email, name, consentText, code, invitedBy, region);
+      if (window.track) window.track("Sign-up", { campaign: "end-marginal-pricing", invited: invitedBy ? "yes" : "no", region: region ? "yes" : "no" }, true);
       joinMsg.textContent = "";
       joinForm.reset();
       showJoined(name ? `Thanks, ${name.split(" ")[0]}. You're in.` : "Thanks. You're in.", code);
@@ -422,6 +422,24 @@ Yours sincerely,
       const hc = $("#heroCount"); hc.textContent = `${n.toLocaleString("en-GB")} members so far`; hc.hidden = false;
     }).catch(() => {});
   }
+
+
+  /* ---------- Member map (homepage). Stays hidden until a region has enough members. ---------- */
+  (function () {
+    const sec = $("#members"); if (!sec || !window.UKMapView) return;
+    const demo = /[?&]demo-map\b/.test(location.search);
+    const rows = demo ? Promise.resolve([{ region: "LON", stars: 48 }, { region: "SE", stars: 31 }, { region: "NW", stars: 22 }, { region: "SCT", stars: 17 }, { region: "YH", stars: 12 }, { region: "WLS", stars: 9 }, { region: "SW", stars: 8 }, { region: "WM", stars: 6 }])
+      : (window.empDb && window.empDb.ready ? window.empDb.regions() : Promise.reject());
+    rows.then(list => {
+      if (!Array.isArray(list) || !list.length) return;
+      const counts = {}; list.forEach(r => { counts[r.region] = r.stars; });
+      const ranked = list.slice().sort((a, b) => b.stars - a.stars), top = ranked[0].stars;
+      sec.hidden = false;
+      window.UKMapView.draw($("#ukMapMini"), counts, { mini: true });
+      $("#membersRank").innerHTML = ranked.slice(0, 5).map(r => `<li><span>${escapeHtml(window.UKMapView.names[r.region] || r.region)}</span><b>${r.stars.toLocaleString("en-GB")}</b><i style="--w:${(100 * r.stars / top).toFixed(1)}%"></i></li>`).join("");
+      if (demo) $("#membersNote").textContent = "Example numbers, for testing only.";
+    }).catch(() => {}); // not switched on yet (supabase/region.sql): the section stays hidden
+  })();
 
   /* ---------- Share ---------- */
   $(".share-btn").addEventListener("click", async e => {
