@@ -19,13 +19,18 @@ window.empDb = (function () {
     // inviteCode: this member's own new code; invitedBy: the code of the link they arrived on.
     // If the database doesn't have invite links yet (supabase/referrals.sql), it answers 404
     // and the sign-up is sent again the old way, so nobody is ever turned away.
-    join: (email, firstName, consentText, inviteCode, invitedBy) => {
+    join: (email, firstName, consentText, inviteCode, invitedBy, region) => {
       const base = { p_campaign: cfg.campaign, p_email: email, p_first_name: firstName, p_consent_text: consentText };
-      if (!inviteCode && !invitedBy) return rpc("join_campaign", base);
-      return rpc("join_campaign", Object.assign({ p_invite_code: inviteCode || null, p_invited_by: invitedBy || null }, base))
-        .catch(e => { if (e.message === "http-404") return rpc("join_campaign", base); throw e; });
+      const withInvite = Object.assign({ p_invite_code: inviteCode || null, p_invited_by: invitedBy || null }, base);
+      const older = () => (!inviteCode && !invitedBy ? rpc("join_campaign", base)
+        : rpc("join_campaign", withInvite).catch(e => { if (e.message === "http-404") return rpc("join_campaign", base); throw e; }));
+      // The optional region needs supabase/region.sql. Without it (404) the sign-up goes the older way.
+      if (!region) return older();
+      return rpc("join_campaign", Object.assign({ p_region: region }, withInvite))
+        .catch(e => { if (e.message === "http-404") return older(); throw e; });
     },
     invites: code => rpc("invite_count", { p_code: code }),
+    regions: () => rpc("campaign_region_map", { p_campaign: cfg.campaign }),
     count: () => rpc("campaign_star_count", { p_campaign: cfg.campaign }),
     leave: token => rpc("leave_campaign", { p_token: token })
   };

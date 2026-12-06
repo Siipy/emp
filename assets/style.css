@@ -401,3 +401,30 @@ button:disabled { opacity: .6; cursor: wait; }
 .joined-share { display: flex; flex-wrap: wrap; gap: 10px; margin: 16px 0; }
 .invite-note a { color: var(--green); word-break: break-all; }
 @media (max-width: 700px) { .hero-foot .scroll-cue { margin-left: 0; } }
+
+/* ---------- Member map ---------- */
+select {
+  width: 100%; font: inherit; font-size: 18px; color: var(--ink); background: var(--paper);
+  border: 0; border-bottom: 1.5px solid var(--ink); padding: 10px 2px; border-radius: 0; cursor: pointer;
+}
+select:focus { outline: none; border-color: var(--green); box-shadow: 0 2px 0 var(--green); }
+.join-form .opt { color: var(--ink-3); text-transform: none; letter-spacing: 0; }
+.region-note { margin: 6px 0 0; }
+.ukmap { display: block; width: 100%; height: auto; max-height: 78vh; }
+.ukr { fill: var(--green); stroke: var(--paper); stroke-width: 2; stroke-linejoin: round; transition: fill-opacity .2s; cursor: pointer; }
+.ukr:hover { stroke: var(--ink); stroke-width: 2.5; }
+.ukr-empty { fill: var(--paper-2); fill-opacity: 1; }
+.ukd { fill: #fff; stroke: var(--green); stroke-width: 1.2; opacity: .92; }
+.members-sec { padding: clamp(40px, 6vw, 90px) var(--gutter) clamp(40px, 6vw, 90px) calc(var(--gutter) + var(--rail)); }
+.members-sec[hidden] { display: none; }
+.members-grid { display: grid; grid-template-columns: minmax(160px, 320px) 1fr; gap: clamp(24px, 5vw, 70px); align-items: center; margin-top: 20px; }
+.members-grid .ukmap { max-height: 520px; }
+.members-sec h2 { max-width: 16ch; }
+.rank { list-style: none; padding: 0; margin: 18px 0; }
+.rank li { display: grid; grid-template-columns: 1fr auto; gap: 4px 12px; padding: 7px 0; border-bottom: 1px solid var(--rule); position: relative; }
+.rank li b { font-family: var(--f-mono); font-weight: 600; font-size: .8em; }
+.rank li i { grid-column: 1 / -1; height: 4px; width: var(--w); background: var(--green-2); display: block; }
+.map-tip { position: fixed; z-index: 50; pointer-events: none; background: var(--ink); color: var(--paper); padding: 8px 12px; font-family: var(--f-mono); font-size: 13px; }
+.map-tip[hidden] { display: none; }
+.map-tip b { display: block; }
+@media (max-width: 700px) { .members-grid { grid-template-columns: 1fr; } .members-grid .ukmap { max-width: 300px; margin: 0 auto; } }
