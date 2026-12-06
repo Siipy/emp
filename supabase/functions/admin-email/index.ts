@@ -21,14 +21,15 @@ declare const EdgeRuntime: { waitUntil(p: Promise<unknown>): void } | undefined;
 
 // ── Campaigns ──────────────────────────────────────────────────────────────────────
 type Brand = {
-  name: string; site: string; from: string; replyTo: string; privacy: string; icon: string;
+  name: string; site: string; welcomeFrom: string; newsFrom: string; helloFrom: string; replyTo: string; privacy: string; icon: string;
   bg: string; card: string; ink: string; muted: string; link: string; accent: string; accentInk: string; rule: string;
   headFont: string; bodyFont: string; headBg: string; headInk: string; signoff: string;
 };
 const BRANDS: Record<string, Brand> = {
   "end-marginal-pricing": {
     name: "End Marginal Pricing", site: "endmarginalpricing.org",
-    from: "End Marginal Pricing <hello@endmarginalpricing.org>", replyTo: "hello@endmarginalpricing.org",
+    welcomeFrom: "End Marginal Pricing <welcome@endmarginalpricing.org>", newsFrom: "End Marginal Pricing <news@endmarginalpricing.org>",
+    helloFrom: "End Marginal Pricing <hello@endmarginalpricing.org>", replyTo: "hello@endmarginalpricing.org",
     privacy: "privacy@endmarginalpricing.org",
     icon: "https://endmarginalpricing.org/assets/icons/apple-touch-icon.png",
     bg: "#f1ece2", card: "#fbf8f2", ink: "#16140f", muted: "#4a463d", link: "#1f7a4a", accent: "#1f7a4a", accentInk: "#ffffff", rule: "#cfc6b4",
@@ -37,7 +38,8 @@ const BRANDS: Record<string, Brand> = {
   },
   "federalise-europe": {
     name: "Federalise Europe", site: "federalise.eu",
-    from: "Federalise Europe <hello@federalise.eu>", replyTo: "hello@federalise.eu",
+    welcomeFrom: "Federalise Europe <welcome@federalise.eu>", newsFrom: "Federalise Europe <news@federalise.eu>",
+    helloFrom: "Federalise Europe <hello@federalise.eu>", replyTo: "hello@federalise.eu",
     privacy: "privacy@federalise.eu",
     icon: "https://federalise.eu/assets/icons/apple-touch-icon.png",
     bg: "#00174D", card: "#ffffff", ink: "#001A57", muted: "#3d4a6b", link: "#003399", accent: "#FFCC00", accentInk: "#001A57", rule: "#d6dcea",
@@ -45,6 +47,14 @@ const BRANDS: Record<string, Brand> = {
     headBg: "#003399", headInk: "#ffffff", signoff: "One union. Finish it.",
   },
 };
+
+// Campaign emails may only go out from these addresses (default: news@). Anything else is rejected.
+function campaignFrom(brand: Brand, sender: unknown): string {
+  const s = String(sender || "news");
+  if (s === "news") return brand.newsFrom;
+  if (s === "hello") return brand.helloFrom;
+  throw new HttpError(400, "Unknown sender address.");
+}
 
 // ── Small helpers ──────────────────────────────────────────────────────────────────
 const CORS = {
@@ -208,7 +218,7 @@ async function resend(path: string, payload: unknown, idempotencyKey?: string) {
 }
 
 // ── Broadcast (runs in the background after the request returns) ───────────────────
-async function runBroadcast(sendId: string, campaign: string, subject: string, html: string, text: string, brand: Brand) {
+async function runBroadcast(sendId: string, campaign: string, subject: string, html: string, text: string, brand: Brand, from: string) {
   let sent = 0, failed = 0, lastError: string | null = null;
   try {
     const members: { email: string; first_name: string | null; unsubscribe_token: string }[] = [];
@@ -222,7 +232,7 @@ async function runBroadcast(sendId: string, campaign: string, subject: string, h
       const batch = chunk.map((m) => {
         const u = unsubLinks(campaign, m.unsubscribe_token);
         return {
-          from: brand.from, reply_to: brand.replyTo, to: [m.email], subject,
+          from, reply_to: brand.replyTo, to: [m.email], subject,
           html: personalise(html, m.first_name, u.page, true),
           text: personalise(text, m.first_name, u.page, false),
           headers: u.headers,
@@ -261,6 +271,8 @@ Deno.serve(async (req) => {
     const preheader = String(p.preheader || "").trim();
     const body = String(p.body || "");
     const { html, text, brand } = renderEmail(campaign, subject || "(no subject)", preheader, body);
+    // Welcome-email tests (sent from the Welcome page) use welcome@; campaign sends use the chosen, validated sender.
+    const from = action === "test" && p.sender === "welcome" ? brand.welcomeFrom : campaignFrom(brand, p.sender);
 
     if (action === "preview") {
       return json({ html: personalise(html, "Alex", `https://${brand.site}/unsubscribe.html?t=preview`, true) });
@@ -270,7 +282,7 @@ Deno.serve(async (req) => {
     if (action === "test") {
       const fake = `https://${brand.site}/unsubscribe.html?t=00000000-0000-0000-0000-000000000000`;
       await resend("/emails", {
-        from: brand.from, reply_to: brand.replyTo, to: [admin.email], subject: `[TEST] ${personalise(subject, null, fake, false)}`,
+        from, reply_to: brand.replyTo, to: [admin.email], subject: `[TEST] ${personalise(subject, null, fake, false)}`,
         html: personalise(html, null, fake, true), text: personalise(text, null, fake, false),
       });
       await db("email_sends", { method: "POST", body: JSON.stringify({
@@ -300,7 +312,7 @@ Deno.serve(async (req) => {
         if (String(e).includes("23505")) throw new HttpError(409, "This email was already sent.");
         throw e;
       }
-      const job = runBroadcast(row.id, campaign, subject, html, text, brand);
+      const job = runBroadcast(row.id, campaign, subject, html, text, brand, from);
       if (typeof EdgeRuntime !== "undefined") EdgeRuntime.waitUntil(job); else await job;
       return json({ send_id: row.id, recipients: total });
     }
@@ -396,7 +408,7 @@ async function sendWelcome(m: WelcomeMember, idempotencyKey: string): Promise<"s
     const u = unsubLinks(m.campaign, m.unsubscribe_token);
     const subject = personalise(w.subject, m.first_name, u.page, false);
     await resend("/emails", {
-      from: brand.from, reply_to: brand.replyTo, to: [m.email], subject,
+      from: brand.welcomeFrom, reply_to: brand.replyTo, to: [m.email], subject,
       html: personalise(html, m.first_name, u.page, true),
       text: personalise(text, m.first_name, u.page, false),
       headers: u.headers,
