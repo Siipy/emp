@@ -6,6 +6,8 @@
 //          client_key, confirm_count }                                         → { send_id }
 //   POST { action: "reply",     inbound_id, body }                              → replies to an inbound email
 //   POST { action: "welcome_retry", campaign }                                  → re-sends failed welcomes
+//   POST { action: "approval_preview", helper_id }                              → { html, to, subject } (sends nothing)
+//   POST { action: "approve_email",    helper_id, resend? }                     → approves the helper and emails them once
 //
 // Every request must carry the signed-in user's access token (Authorization: Bearer …),
 // and that user must be listed in public.admins. Nothing here trusts the web page.
@@ -152,7 +154,7 @@ function renderText(md: string) {
 const UNSUB = "%%UNSUBSCRIBE_URL%%";
 const NAME_RE = /\{\{\s*first_name\s*(?:\|([^}]*))?\}\}/g;
 
-function renderEmail(campaign: string, subject: string, preheader: string, body: string) {
+function renderEmail(campaign: string, subject: string, preheader: string, body: string, reason = "") {
   const b = BRANDS[campaign];
   if (!b) throw new HttpError(400, "Unknown campaign");
   const html = `<!doctype html>
@@ -173,10 +175,14 @@ ${renderBody(body, b)}
 <p style="margin:26px 0 6px;font-family:${b.headFont};font-size:14px;font-weight:700;letter-spacing:.06em;text-transform:uppercase;color:${b.muted}">${esc(b.signoff)}</p>
 </td></tr>
 <tr><td style="padding:22px 28px;font-family:Arial,sans-serif;font-size:12px;line-height:1.6;color:${campaign === "federalise-europe" ? "#aab6d6" : b.muted};text-align:center">
-You're getting this because you joined ${esc(b.name)} at <a href="https://${b.site}" style="color:inherit">${b.site}</a>.<br>
-<a href="${UNSUB}" style="color:inherit;text-decoration:underline">Unsubscribe and delete my details</a> · <a href="https://${b.site}/privacy.html" style="color:inherit">Privacy policy</a> · <a href="mailto:${b.privacy}" style="color:inherit">${b.privacy}</a>
+${reason
+  ? `${esc(reason)}<br><a href="https://${b.site}/privacy.html" style="color:inherit">Privacy policy</a> · <a href="mailto:${b.privacy}" style="color:inherit">${b.privacy}</a>`
+  : `You're getting this because you joined ${esc(b.name)} at <a href="https://${b.site}" style="color:inherit">${b.site}</a>.<br>
+<a href="${UNSUB}" style="color:inherit;text-decoration:underline">Unsubscribe and delete my details</a> · <a href="https://${b.site}/privacy.html" style="color:inherit">Privacy policy</a> · <a href="mailto:${b.privacy}" style="color:inherit">${b.privacy}</a>`}
 </td></tr></table></td></tr></table></body></html>`;
-  const text = `${renderText(body)}\n\n${b.signoff}\n\n—\nYou're getting this because you joined ${b.name} at ${b.site}.\nUnsubscribe and delete your details: ${UNSUB}\nPrivacy: https://${b.site}/privacy.html`;
+  const text = `${renderText(body)}\n\n${b.signoff}\n\n—\n${reason
+    ? `${reason}\nPrivacy: https://${b.site}/privacy.html · ${b.privacy}`
+    : `You're getting this because you joined ${b.name} at ${b.site}.\nUnsubscribe and delete your details: ${UNSUB}\nPrivacy: https://${b.site}/privacy.html`}`;
   return { html, text, brand: b };
 }
 
@@ -265,6 +271,8 @@ Deno.serve(async (req) => {
     const admin = await requireAdmin(req);
     if (action === "reply") return await reply(p, admin);
     if (action === "welcome_retry") return await welcomeRetry(p);
+    if (action === "approval_preview") return await approvalPreview(p);
+    if (action === "approve_email") return await approveAndEmail(p, admin);
 
     const campaign = String(p.campaign || "");
     const subject = String(p.subject || "").trim();
@@ -419,5 +427,78 @@ async function sendWelcome(m: WelcomeMember, idempotencyKey: string): Promise<"s
     console.error(e);
     await mark({ welcome_status: "failed", welcome_error: String(e).slice(0, 500) });
     return "failed";
+  }
+}
+
+// ── Contributor approval email (one per helper, sent by hand from the Helpers view) ─────
+// Only Federalise Europe has a contributor page. Other campaigns can't use this.
+const APPROVAL: Record<string, { url: string; subject: string; preheader: string; reason: string }> = {
+  "federalise-europe": {
+    url: "https://federalise.eu/contributor/?utm_source=email&utm_medium=approval&utm_campaign=contributor-approved",
+    subject: "You're in: welcome to the Federalise Europe contributors",
+    preheader: "Your offer to help has been accepted. Here's how to send your first draft.",
+    reason: "You're getting this one-off email because you offered to help Federalise Europe and we've approved you as a contributor. It isn't a newsletter and doesn't put you on the email list. To be removed, reply to this email.",
+  },
+};
+const HELPER_COLS = "id,campaign,name,email,approved_at,approval_email_status,approval_emailed_at";
+type ApprovalHelper = { id: string; campaign: string; name: string; email: string; approved_at: string | null; approval_email_status: string | null; approval_emailed_at: string | null };
+
+function approvalMessage(h: ApprovalHelper) {
+  const cfg = APPROVAL[h.campaign];
+  if (!cfg) throw new HttpError(400, "Approval emails are only set up for Federalise Europe.");
+  const first = (h.name || "").trim().split(/\s+/)[0] || "";
+  const body = [
+    `Hi ${first || "there"},`,
+    `Good news: your offer to help has been **accepted**. You can now write and translate for Federalise Europe.`,
+    `[button: Open the contributor page](${cfg.url})`,
+    `## How it works`,
+    `- Sign in with this email address (${h.email}). There's no password: we email you a one-time link.\n- Pick a translation job or an article topic, or suggest your own, and send your draft.\n- I read every draft and may come back to you with changes.\n- **Nothing goes live without my approval.** Drafts only ever go to a review queue.`,
+    `Thank you for giving your time to this. It makes a real difference.`,
+    `Dylan\nFederalise Europe`,
+  ].join("\n\n");
+  const { html, text, brand } = renderEmail(h.campaign, cfg.subject, cfg.preheader, body, cfg.reason);
+  return { html, text, brand, subject: cfg.subject };
+}
+
+async function loadHelper(id: unknown): Promise<ApprovalHelper> {
+  const hid = String(id || "");
+  if (!/^[0-9a-f-]{36}$/i.test(hid)) throw new HttpError(400, "Bad helper id");
+  const [h] = await db(`helpers?id=eq.${hid}&select=${HELPER_COLS}`);
+  if (!h) throw new HttpError(404, "Helper not found. They may have been deleted.");
+  return h;
+}
+
+async function approvalPreview(p: Record<string, unknown>) {
+  const h = await loadHelper(p.helper_id);
+  const m = approvalMessage(h);
+  return json({ html: m.html, to: h.email, subject: m.subject, status: h.approval_email_status, emailed_at: h.approval_emailed_at });
+}
+
+// Approves the helper and sends the email. The row is claimed first (status → sending), so a double
+// click, a second tab or a retry can't send twice. A failed send can be retried; a sent one needs resend:true.
+async function approveAndEmail(p: Record<string, unknown>, admin: { id: string }) {
+  const h = await loadHelper(p.helper_id);
+  const m = approvalMessage(h);
+  const st = h.approval_email_status;
+  if (st === "sent" && !p.resend) throw new HttpError(409, "Already emailed on " + (h.approval_emailed_at || "").slice(0, 10) + ".");
+  if (st === "sending" && !p.resend) throw new HttpError(409, "This email is already being sent.");
+  // The claim only matches the status we just read, so of two simultaneous clicks only one wins.
+  const claimed = await db(`helpers?id=eq.${h.id}&approval_email_status=${st ? "eq." + st : "is.null"}&select=id`, {
+    method: "PATCH", prefer: "return=representation", body: JSON.stringify({
+      approval_email_status: "sending", approved_at: h.approved_at || new Date().toISOString(), approved_by: admin.id,
+    }),
+  });
+  if (!claimed.length) throw new HttpError(409, "This email is already being sent or was just sent.");
+  try {
+    await resend("/emails", {
+      from: m.brand.newsFrom, reply_to: m.brand.replyTo, to: [h.email], subject: m.subject, html: m.html, text: m.text,
+    }, p.resend ? `approval-${h.id}-${Date.now()}` : `approval-${h.id}`);
+    const at = new Date().toISOString();
+    await db(`helpers?id=eq.${h.id}`, { method: "PATCH", body: JSON.stringify({ approval_email_status: "sent", approval_emailed_at: at, approval_email_error: null }) });
+    return json({ ok: true, emailed_at: at });
+  } catch (e) {
+    console.error(e);
+    await db(`helpers?id=eq.${h.id}`, { method: "PATCH", body: JSON.stringify({ approval_email_status: "failed", approval_email_error: String(e).slice(0, 500) }) }).catch(() => {});
+    throw new HttpError(502, "The email couldn't be sent. They're approved, and you can try again. " + String(e).slice(0, 160));
   }
 }
