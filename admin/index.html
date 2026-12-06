@@ -185,6 +185,18 @@ dialog.codialog::backdrop{background:rgba(10,10,8,.55)}
 .copreview h2{font-size:19px;margin:1em 0 .4em}.copreview h3{font-size:16.5px;margin:1em 0 .4em}.copreview p{margin:0 0 .8em}.copreview a{color:var(--accent)}
 .codialog textarea{min-height:84px;font:14px/1.5 var(--f-ui)}
 .codialog .actions{display:flex;flex-wrap:wrap;gap:8px;align-items:center}
+.thread{display:grid;gap:8px;max-height:300px;overflow:auto;padding:2px}
+.thread .m{max-width:82%;padding:9px 13px;border-radius:12px;font-size:14.5px;line-height:1.5;white-space:pre-wrap;overflow-wrap:anywhere;background:var(--soft);border:1px solid var(--line)}
+.thread .m.admin{justify-self:end;background:color-mix(in srgb,var(--fe) 12%,var(--panel));border-color:color-mix(in srgb,var(--fe) 30%,var(--line))}
+.thread .m small{display:block;margin-bottom:3px;font:600 10.5px var(--f-mono);letter-spacing:.08em;text-transform:uppercase;color:var(--ink3)}
+.thread .none{color:var(--ink3);font-size:13.5px}
+.newdot{display:inline-block;margin-left:8px;padding:1px 7px;border-radius:9px;background:var(--gas);color:#fff;font:600 10.5px/16px var(--f-mono);letter-spacing:.04em;vertical-align:middle}
+.pill.published{background:#d9e8ff;color:#0c3a8a}
+@media (prefers-color-scheme:dark){.pill.published{background:#1b2d57;color:#b9ceff}}
+.pill.draft{background:var(--soft)}
+.codialog .replyrow{display:flex;flex-wrap:wrap;gap:10px 16px;align-items:center;margin-top:8px}
+.codialog .replyrow label{display:flex;gap:7px;align-items:center;font-size:13.5px;color:var(--ink2)}
+.codialog .replyrow input{width:auto}
 .codialog .field>label{display:block;font:600 11px/1 var(--f-mono);letter-spacing:.1em;text-transform:uppercase;color:var(--ink3);margin-bottom:6px}
 </style>
 </head>
@@ -275,15 +287,15 @@ dialog.codialog::backdrop{background:rgba(10,10,8,.55)}
   <section data-view="contributions" class="hidden">
     <div class="pagehead"><h2>Contributions</h2></div>
     <div class="card">
-      <p class="muted small" style="margin-top:0">Drafts and translations sent by helpers from federalise.eu/contributor/. Nothing here is published automatically. Approve a draft, then copy it into a page by hand.</p>
+      <p class="muted small" style="margin-top:0">Drafts and translations sent by helpers from federalise.eu/contributor/. Nothing here is published automatically. Reply to a helper, request changes, approve or reject, then copy an approved draft into a page by hand and mark it as published with the link. Drafts a helper has only saved are private to them and never show here.</p>
       <div class="row" style="margin-bottom:16px">
         <select id="coCampaign" style="width:auto"></select>
         <select id="coStatus" style="width:auto">
-          <option value="pending">Pending</option><option value="changes_requested">Changes requested</option><option value="approved">Approved</option><option value="rejected">Rejected</option><option value="">All statuses</option>
+          <option value="attention">Needs attention (new or unanswered)</option><option value="pending">Pending review</option><option value="changes_requested">Changes requested</option><option value="approved">Approved</option><option value="published">Published</option><option value="rejected">Rejected</option><option value="">All statuses</option>
         </select>
       </div>
       <p class="muted small" id="coCount"></p>
-      <div class="tablewrap"><table><thead><tr><th>Title</th><th>Author</th><th>Type</th><th>Sent</th><th>Status</th></tr></thead><tbody id="coBody"></tbody></table></div>
+      <div class="tablewrap"><table><thead><tr><th>Title</th><th>Author</th><th>Type</th><th>Last activity</th><th>Status</th></tr></thead><tbody id="coBody"></tbody></table></div>
     </div>
     <div class="card" style="margin-top:18px">
       <div class="cardhead"><h3>Jobs helpers can see</h3><span class="muted small">Open translation jobs and article topics</span></div>
@@ -296,8 +308,19 @@ dialog.codialog::backdrop{background:rgba(10,10,8,.55)}
       </form>
       <div class="tablewrap"><table><thead><tr><th>Job</th><th>Type</th><th>Language</th><th>Status</th><th></th></tr></thead><tbody id="tkBody"></tbody></table></div>
     </div>
+    <div class="card" style="margin-top:18px">
+      <div class="cardhead"><h3>Notification emails to helpers</h3><span class="muted small" id="ntUsed"></span></div>
+      <p class="muted small" style="margin-top:0">When you reply or change a status you can email the helper a short heads-up that links to their dashboard (it never contains your message). Resend's free plan allows 100 emails a day across everything, so keep the cap low. Helpers can switch these emails off themselves, and a helper gets at most one every 15 minutes.</p>
+      <form id="ntForm" class="row" style="align-items:center">
+        <label style="display:flex;gap:8px;align-items:center"><input id="ntOn" type="checkbox" style="width:auto"> Send notification emails</label>
+        <label style="display:flex;gap:8px;align-items:center">Daily cap <input id="ntCap" type="number" min="0" max="100" value="20" style="width:90px"></label>
+        <button class="btn primary" type="submit">Save</button>
+        <span class="msg" id="ntMsg" aria-live="polite"></span>
+      </form>
+    </div>
   </section>
 
+  <!-- Contribution notification emails live inside the Contributions view -->
   <!-- Compose -->
   <section data-view="compose" class="hidden">
     <div class="pagehead"><h2>Write email</h2></div>
@@ -397,12 +420,20 @@ dialog.codialog::backdrop{background:rgba(10,10,8,.55)}
   <div class="cardhead"><h2 id="coTitle"></h2><button class="btn small" id="coClose" type="button">Close</button></div>
   <p class="muted small" id="coMeta"></p>
   <div class="copreview" id="coPreview"></div>
+  <div class="field"><label>Conversation</label>
+    <div class="thread" id="coThread" aria-live="polite"></div>
+    <textarea id="coReply" maxlength="2000" placeholder="Write a reply to the helper…" style="margin-top:8px"></textarea>
+    <div class="replyrow"><button class="btn primary" id="coSend" type="button">Send reply</button>
+      <label><input type="checkbox" id="coNotify"> <span id="coNotifyTxt">Email them a heads-up</span></label></div>
+  </div>
   <div class="field"><label for="coNotes">Private notes (only you see these)</label><textarea id="coNotes" maxlength="5000"></textarea></div>
-  <div class="field"><label for="coFeedback">Feedback for the author (shown to them on the contributor page)</label><textarea id="coFeedback" maxlength="2000" placeholder="Needed if you request changes"></textarea></div>
+  <div class="field"><label for="coFeedback">Feedback for the author (highlighted at the top of their page)</label><textarea id="coFeedback" maxlength="2000" placeholder="Needed if you request changes"></textarea></div>
+  <div class="field"><label for="coUrl">Link to the live page (needed to mark as published)</label><input id="coUrl" type="text" maxlength="500" placeholder="https://federalise.eu/articles/…"></div>
   <p class="msg" id="coMsg" aria-live="polite"></p>
   <div class="actions">
     <button class="btn primary" data-costatus="approved" type="button">Approve</button>
     <button class="btn" data-costatus="changes_requested" type="button">Request changes</button>
+    <button class="btn" data-costatus="published" type="button">Mark as published</button>
     <button class="btn danger" data-costatus="rejected" type="button">Reject</button>
     <button class="btn" data-costatus="pending" type="button">Back to pending</button>
     <button class="btn" id="coCopy" type="button">Copy HTML</button>
@@ -808,7 +839,7 @@ dialog.codialog::backdrop{background:rgba(10,10,8,.55)}
 
   // ── Contributions ─────────────────────────────────────────────────────────────
   // Drafts sent from federalise.eu/contributor/ (supabase/contributions.sql). Review only, no publishing.
-  const CO_STATUS = { pending: "Pending", approved: "Approved", changes_requested: "Changes requested", rejected: "Rejected" };
+  const CO_STATUS = { draft: "Draft", pending: "Pending", approved: "Approved", changes_requested: "Changes requested", published: "Published", rejected: "Rejected" };
   const CO_KIND = { translation: "Translation", article: "Article" };
   const coPill = st => `<span class="pill ${esc(st)}">${esc(CO_STATUS[st] || st)}</span>`;
   let coRows = [], coCur = null;
@@ -834,13 +865,14 @@ dialog.codialog::backdrop{background:rgba(10,10,8,.55)}
     };
     const box = document.createElement("div"); walk(doc.body, box); return box;
   }
+  const CO_ATTN = "or=(status.eq.pending,admin_unread.eq.true)";
   async function loadContributions() {
     const st = $("#coStatus").value;
-    const f = `campaign=eq.${$("#coCampaign").value}` + (st ? `&status=eq.${st}` : "");
-    coRows = await rest(`contributions?select=id,task_id,author_name,author_email,kind,language,title,body_html,status,admin_notes,feedback,consent_text,created_at,reviewed_at&${f}&order=created_at.desc&limit=200`);
+    const f = `campaign=eq.${$("#coCampaign").value}` + (st === "attention" ? "&" + CO_ATTN : st ? `&status=eq.${st}` : "");
+    coRows = await rest(`contributions?select=id,task_id,author_name,author_email,kind,language,title,body_html,status,admin_notes,feedback,consent_text,created_at,reviewed_at,published_url,admin_unread,updated_at&${f}&order=updated_at.desc&limit=200`);
     $("#coCount").textContent = `${coRows.length.toLocaleString("en-GB")} contribution${coRows.length === 1 ? "" : "s"}`;
     $("#coBody").innerHTML = coRows.length ? coRows.map((r, i) =>
-      `<tr class="clickable" data-co="${i}" tabindex="0"><td><strong>${esc(r.title)}</strong></td><td>${esc(r.author_name)}<div class="muted small">${esc(r.author_email)}</div></td><td>${esc(CO_KIND[r.kind] || r.kind)}${r.language ? ` <span class="muted small">${esc(r.language)}</span>` : ""}</td><td class="muted">${fmtDate(r.created_at)}</td><td>${coPill(r.status)}</td></tr>`).join("")
+      `<tr class="clickable" data-co="${i}" tabindex="0"><td><strong>${esc(r.title)}</strong>${r.admin_unread ? '<span class="newdot">NEW</span>' : ""}</td><td>${esc(r.author_name)}<div class="muted small">${esc(r.author_email)}</div></td><td>${esc(CO_KIND[r.kind] || r.kind)}${r.language ? ` <span class="muted small">${esc(r.language)}</span>` : ""}</td><td class="muted">${fmtDate(r.updated_at || r.created_at)}</td><td>${coPill(r.status)}</td></tr>`).join("")
       : `<tr><td colspan="5" class="muted">Nothing here.</td></tr>`;
   }
   async function loadTasks() {
@@ -850,35 +882,94 @@ dialog.codialog::backdrop{background:rgba(10,10,8,.55)}
        <td style="white-space:nowrap"><button class="btn small" data-tkstatus="${r.status === "open" ? "closed" : "open"}" data-tk="${r.id}">${r.status === "open" ? "Close" : "Reopen"}</button> <button class="btn danger small" data-tkdel="${r.id}">Delete</button></td></tr>`).join("")
       : `<tr><td colspan="5" class="muted">No jobs yet. Helpers can still send articles on topics of their own.</td></tr>`;
   }
-  loaders.contributions = () => Promise.all([loadContributions(), loadTasks()]).then(refreshCoBadge).catch(e => {
+  loaders.contributions = () => Promise.all([loadContributions(), loadTasks(), loadNotice()]).then(refreshCoBadge).catch(e => {
     if (/contribution/.test(e.message)) { $("#coCount").textContent = "Run supabase/contributions.sql in the Supabase SQL Editor to switch this on."; $("#coBody").innerHTML = ""; return; }
     throw e;
   });
   async function refreshCoBadge() {
-    try { const n = await count("contributions", "status=eq.pending"); $("#coBadge").textContent = n; $("#coBadge").classList.toggle("hidden", !n); } catch (_) {}
+    try { const n = await count("contributions", CO_ATTN); $("#coBadge").textContent = n; $("#coBadge").classList.toggle("hidden", !n); } catch (_) {}
   }
   $("#coCampaign").addEventListener("change", () => loaders.contributions().catch(err));
   $("#coStatus").addEventListener("change", () => loadContributions().catch(err));
-  const openCo = i => {
+  // Notification emails: switch and cap live in contribution_notice_settings; the log counts the last 24 hours.
+  let notice = { enabled: false, daily_cap: 20, used: 0 };
+  async function loadNotice() {
+    try {
+      const [row] = await rest(`contribution_notice_settings?campaign=eq.${$("#coCampaign").value}&select=enabled,daily_cap`);
+      const since = new Date(Date.now() - 864e5).toISOString();
+      const used = await count("contribution_emails", `status=in.(sending,sent)&created_at=gte.${since}`);
+      notice = { enabled: !!(row && row.enabled), daily_cap: row ? row.daily_cap : 20, used };
+      $("#ntOn").checked = notice.enabled; $("#ntCap").value = notice.daily_cap;
+      $("#ntUsed").textContent = `${used} of ${notice.daily_cap} sent in the last 24 hours`;
+    } catch (_) { $("#ntUsed").textContent = "Run supabase/contributor-dashboard.sql to switch this on."; }
+  }
+  $("#ntForm").addEventListener("submit", async e => {
+    e.preventDefault();
+    const cap = Math.max(0, Math.min(100, parseInt($("#ntCap").value, 10) || 0));
+    try {
+      await rest("contribution_notice_settings?on_conflict=campaign", { method: "POST", prefer: "resolution=merge-duplicates", body: { campaign: $("#coCampaign").value, enabled: $("#ntOn").checked, daily_cap: cap, updated_at: new Date().toISOString() } });
+      $("#ntMsg").className = "msg ok"; $("#ntMsg").textContent = "Saved."; await loadNotice();
+    } catch (x) { $("#ntMsg").className = "msg err"; $("#ntMsg").textContent = x.message; }
+  });
+  async function loadThread() {
+    const rows = await rest(`contribution_messages?contribution_id=eq.${coCur.id}&select=sender,body,created_at&order=created_at.asc&limit=200`);
+    $("#coThread").innerHTML = rows.length ? rows.map(m => `<div class="m ${m.sender === "admin" ? "admin" : ""}"><small>${m.sender === "admin" ? "You" : esc(coCur.author_name)} · ${fmtDate(m.created_at)}</small>${esc(m.body)}</div>`).join("")
+      : `<p class="none">No messages yet.</p>`;
+    $("#coThread").scrollTop = $("#coThread").scrollHeight;
+  }
+  const openCo = async i => {
     const r = coCur = coRows[i]; if (!r) return;
     $("#coTitle").textContent = r.title;
-    $("#coMeta").innerHTML = `${esc(CO_KIND[r.kind] || r.kind)}${r.language ? " into " + esc(r.language) : ""} · by ${esc(r.author_name)} (${esc(r.author_email)}) · sent ${fmtDate(r.created_at)} · ${coPill(r.status)}<br>Consent: “${esc(r.consent_text)}”`;
+    $("#coMeta").innerHTML = `${esc(CO_KIND[r.kind] || r.kind)}${r.language ? " into " + esc(r.language) : ""} · by ${esc(r.author_name)} (${esc(r.author_email)}) · sent ${fmtDate(r.created_at)} · ${coPill(r.status)}${r.published_url ? ` · <a href="${esc(r.published_url)}" target="_blank" rel="noopener">live page ↗</a>` : ""}<br>Consent: “${esc(r.consent_text)}”`;
     const pv = $("#coPreview"); pv.replaceChildren(coSafe(r.body_html));
-    $("#coNotes").value = r.admin_notes || ""; $("#coFeedback").value = r.feedback || "";
-    $("#coMsg").textContent = ""; $("#coDialog").showModal();
+    $("#coNotes").value = r.admin_notes || ""; $("#coFeedback").value = r.feedback || ""; $("#coUrl").value = r.published_url || "";
+    $("#coReply").value = "";
+    $("#coNotify").checked = notice.enabled; $("#coNotify").disabled = !notice.enabled;
+    $("#coNotifyTxt").textContent = notice.enabled ? `Email them a heads-up (${notice.used} of ${notice.daily_cap} used today)` : "Notification emails are off (switch on below the jobs list)";
+    $("#coMsg").textContent = ""; $("#coThread").innerHTML = ""; $("#coDialog").showModal();
+    try { await loadThread(); } catch (x) { $("#coThread").innerHTML = `<p class="none">${esc(x.message)}</p>`; }
+    if (r.admin_unread) {   // opening it counts as reading it
+      try { await rest(`contributions?id=eq.${r.id}`, { method: "PATCH", body: { admin_unread: false } }); r.admin_unread = false; refreshCoBadge(); } catch (_) {}
+    }
   };
+  // Tell the helper by email, if the switch is on and the box is ticked. Never blocks or undoes what you just did.
+  async function coNotify(kind) {
+    if (!$("#coNotify").checked || !notice.enabled) return "";
+    const WHY = { off: "notification emails are off", "opted-out": "they switched these emails off", "recently-emailed": "they were emailed in the last 15 minutes", "daily-cap": "today's email cap is used up", "no-news": "nothing to say for this status" };
+    try {
+      const res = await fn({ action: "contribution_notify", contribution_id: coCur.id, kind });
+      loadNotice();
+      return res.sent ? " Email sent." : ` Not emailed: ${WHY[res.reason] || res.reason}.`;
+    } catch (x) { return " Email failed: " + x.message; }
+  }
   $("#coBody").addEventListener("click", e => { const t = e.target.closest("[data-co]"); if (t) openCo(+t.dataset.co); });
   $("#coBody").addEventListener("keydown", e => { if (e.key === "Enter") { const t = e.target.closest("[data-co]"); if (t) openCo(+t.dataset.co); } });
-  $("#coClose").addEventListener("click", () => $("#coDialog").close());
+  $("#coClose").addEventListener("click", () => { $("#coDialog").close(); loadContributions().catch(err); refreshCoBadge(); });
+  $("#coSend").addEventListener("click", async () => {
+    const m = $("#coMsg"), body = $("#coReply").value.trim();
+    if (!body) { m.className = "msg err"; m.textContent = "Write something to send."; return; }
+    $("#coSend").disabled = true; m.className = "msg"; m.textContent = "Sending…";
+    try {
+      await rest("contribution_messages", { method: "POST", body: { contribution_id: coCur.id, sender: "admin", body } });
+      $("#coReply").value = ""; await loadThread();
+      m.textContent = "Reply sent." + await coNotify("reply");
+    } catch (x) { m.className = "msg err"; m.textContent = x.message; }
+    finally { $("#coSend").disabled = false; }
+  });
   async function coSave(status) {
     const m = $("#coMsg"); m.className = "msg"; m.textContent = "Saving…";
     if (status === "changes_requested" && !$("#coFeedback").value.trim()) { m.className = "msg err"; m.textContent = "Add feedback for the author so they know what to change."; return; }
+    const url = $("#coUrl").value.trim();
+    if (status === "published" && !/^https:\/\/\S+$/i.test(url)) { m.className = "msg err"; m.textContent = "Add the link to the live page (starting with https://) to mark this as published."; $("#coUrl").focus(); return; }
+    if (url && !/^https:\/\/\S+$/i.test(url)) { m.className = "msg err"; m.textContent = "The live-page link must start with https://"; return; }
     try {
-      const body = { admin_notes: $("#coNotes").value.trim() || null, feedback: $("#coFeedback").value.trim() || null };
+      const body = { admin_notes: $("#coNotes").value.trim() || null, feedback: $("#coFeedback").value.trim() || null, published_url: url || null };
       if (status) { body.status = status; body.reviewed_at = status === "pending" ? null : new Date().toISOString(); }
       const row = await rest(`contributions?id=eq.${coCur.id}&select=id`, { method: "PATCH", prefer: "return=representation", body });
       if (!row || !row.length) throw new Error("Not saved. Is this account still an admin?");
+      const note = status && status !== coCur.status ? await coNotify("status") : "";
       $("#coDialog").close(); await loadContributions(); refreshCoBadge();
+      if (note) $("#coCount").textContent = (CO_STATUS[status] || "Saved") + "." + note;
     } catch (x) { m.className = "msg err"; m.textContent = x.message; }
   }
   $("#coDialog").addEventListener("click", e => { const b = e.target.closest("[data-costatus]"); if (b) coSave(b.dataset.costatus); });
