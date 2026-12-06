@@ -164,6 +164,19 @@ dialog[open]{animation:pop .2s cubic-bezier(.2,.7,.1,1)}
 .progress span{display:block;height:100%;background:linear-gradient(90deg,var(--accent),var(--accent-2));width:0;transition:width .4s;border-radius:5px}
 .cardhead{display:flex;justify-content:space-between;align-items:center;gap:10px;margin-bottom:16px;flex-wrap:wrap}
 .cardhead h3{margin:0}
+.pill.pending{background:#fde7d9;color:#8a3208}.pill.approved{background:#dff1e6;color:#185c38}.pill.changes_requested{background:#e3ecff;color:#1d3f99}.pill.rejected{background:#eee9df;color:#5b574e}
+@media (prefers-color-scheme:dark){.pill.pending{background:#4a2a14;color:#ffc79f}.pill.approved{background:#173a26;color:#9be0b6}.pill.changes_requested{background:#1f2c52;color:#b3c7ff}.pill.rejected{background:#2b2924;color:#a6a196}}
+.pill.changes_requested,.pill.pending{text-transform:none}
+tr.clickable{cursor:pointer}
+dialog.codialog{width:min(860px,94vw);max-height:92vh;padding:0;border:1px solid var(--line);border-radius:14px;background:var(--panel);color:var(--ink);box-shadow:0 20px 60px rgba(0,0,0,.35)}
+dialog.codialog::backdrop{background:rgba(10,10,8,.55)}
+.codialog .cobody{padding:22px 26px;display:grid;gap:14px}
+.codialog h2{margin:0;font-size:22px}
+.copreview{border:1px solid var(--line);border-radius:10px;padding:16px 20px;background:var(--bg);max-height:340px;overflow:auto;font-size:15.5px;line-height:1.65}
+.copreview h2{font-size:19px;margin:1em 0 .4em}.copreview h3{font-size:16.5px;margin:1em 0 .4em}.copreview p{margin:0 0 .8em}.copreview a{color:var(--accent)}
+.codialog textarea{min-height:84px;font:14px/1.5 var(--f-ui)}
+.codialog .actions{display:flex;flex-wrap:wrap;gap:8px;align-items:center}
+.codialog .field>label{display:block;font:600 11px/1 var(--f-mono);letter-spacing:.1em;text-transform:uppercase;color:var(--ink3);margin-bottom:6px}
 </style>
 </head>
 <body>
@@ -187,6 +200,7 @@ dialog[open]{animation:pop .2s cubic-bezier(.2,.7,.1,1)}
     <button data-tab="overview">Overview</button>
     <button data-tab="members">Members</button>
     <button data-tab="helpers">Helpers</button>
+    <button data-tab="contributions">Contributions<span class="badge hidden" id="coBadge"></span></button>
     <button data-tab="compose">Write email</button>
     <button data-tab="welcome">Welcome email</button>
     <button data-tab="sent">Sent</button>
@@ -243,6 +257,33 @@ dialog[open]{animation:pop .2s cubic-bezier(.2,.7,.1,1)}
       <p class="muted small" id="hCount"></p>
       <div class="tablewrap"><table><thead><tr><th>Name</th><th>Email</th><th>Country</th><th>Can help with</th><th>Message</th><th>Joined</th><th></th></tr></thead><tbody id="hBody"></tbody></table></div>
       <div class="row" style="margin-top:12px"><button class="btn hidden" id="hMore">Load more</button></div>
+    </div>
+  </section>
+
+  <!-- Contributions -->
+  <section data-view="contributions" class="hidden">
+    <div class="pagehead"><h2>Contributions</h2></div>
+    <div class="card">
+      <p class="muted small" style="margin-top:0">Drafts and translations sent by helpers from federalise.eu/contributor/. Nothing here is published automatically. Approve a draft, then copy it into a page by hand.</p>
+      <div class="row" style="margin-bottom:16px">
+        <select id="coCampaign" style="width:auto"></select>
+        <select id="coStatus" style="width:auto">
+          <option value="pending">Pending</option><option value="changes_requested">Changes requested</option><option value="approved">Approved</option><option value="rejected">Rejected</option><option value="">All statuses</option>
+        </select>
+      </div>
+      <p class="muted small" id="coCount"></p>
+      <div class="tablewrap"><table><thead><tr><th>Title</th><th>Author</th><th>Type</th><th>Sent</th><th>Status</th></tr></thead><tbody id="coBody"></tbody></table></div>
+    </div>
+    <div class="card" style="margin-top:18px">
+      <div class="cardhead"><h3>Jobs helpers can see</h3><span class="muted small">Open translation jobs and article topics</span></div>
+      <form id="tkForm" class="row" style="margin-bottom:14px;align-items:flex-start">
+        <select id="tkKind" style="width:auto"><option value="translation">Translation</option><option value="article">Article</option></select>
+        <input id="tkTitle" type="text" maxlength="150" placeholder="Title, e.g. Translate the homepage into Spanish" style="flex:2;min-width:220px" required>
+        <input id="tkLang" type="text" maxlength="3" placeholder="Language code, e.g. es" style="width:150px">
+        <input id="tkBrief" type="text" maxlength="2000" placeholder="Short brief (optional)" style="flex:2;min-width:200px">
+        <button class="btn primary" type="submit">Add job</button>
+      </form>
+      <div class="tablewrap"><table><thead><tr><th>Job</th><th>Type</th><th>Language</th><th>Status</th><th></th></tr></thead><tbody id="tkBody"></tbody></table></div>
     </div>
   </section>
 
@@ -340,6 +381,23 @@ dialog[open]{animation:pop .2s cubic-bezier(.2,.7,.1,1)}
   <div class="row"><button class="btn" id="dCancel">Cancel</button><button class="btn primary" id="dGo" disabled>Send now</button></div>
   <div id="dProgress" class="hidden"><div class="progress"><span id="dBar"></span></div><p class="small" id="dStatus"></p><button class="btn" id="dClose">Close</button></div>
 </dialog>
+
+<dialog id="coDialog" class="codialog"><div class="cobody">
+  <div class="cardhead"><h2 id="coTitle"></h2><button class="btn small" id="coClose" type="button">Close</button></div>
+  <p class="muted small" id="coMeta"></p>
+  <div class="copreview" id="coPreview"></div>
+  <div class="field"><label for="coNotes">Private notes (only you see these)</label><textarea id="coNotes" maxlength="5000"></textarea></div>
+  <div class="field"><label for="coFeedback">Feedback for the author (shown to them on the contributor page)</label><textarea id="coFeedback" maxlength="2000" placeholder="Needed if you request changes"></textarea></div>
+  <p class="msg" id="coMsg" aria-live="polite"></p>
+  <div class="actions">
+    <button class="btn primary" data-costatus="approved" type="button">Approve</button>
+    <button class="btn" data-costatus="changes_requested" type="button">Request changes</button>
+    <button class="btn danger" data-costatus="rejected" type="button">Reject</button>
+    <button class="btn" data-costatus="pending" type="button">Back to pending</button>
+    <button class="btn" id="coCopy" type="button">Copy HTML</button>
+    <button class="btn danger" id="coDelete" type="button" style="margin-left:auto">Delete</button>
+  </div>
+</div></dialog>
 
 <script src="../assets/config.js"></script>
 <script>
@@ -444,7 +502,7 @@ dialog[open]{animation:pop .2s cubic-bezier(.2,.7,.1,1)}
     $("#oDate").textContent = new Date().toLocaleDateString("en-GB", { weekday: "long", day: "numeric", month: "long", year: "numeric" });
     show("app");
     tab(location.hash.slice(1) || "overview");
-    refreshBadge();
+    refreshBadge(); refreshCoBadge();
   }
 
   $("#loginForm").addEventListener("submit", async e => {
@@ -456,12 +514,13 @@ dialog[open]{animation:pop .2s cubic-bezier(.2,.7,.1,1)}
   $("#signOut").addEventListener("click", signOut);
 
   // Fill campaign pickers
-  for (const sel of ["#mCampaign", "#hCampaign", "#cCampaign", "#wCampaign", "#oCountryCampaign"]) {
+  for (const sel of ["#mCampaign", "#hCampaign", "#coCampaign", "#cCampaign", "#wCampaign", "#oCountryCampaign"]) {
     $(sel).innerHTML = CAMPAIGNS.map(c => `<option value="${c.slug}">${esc(c.name)}</option>`).join("");
   }
 
   $("#oCountryCampaign").value = "federalise-europe";
   $("#hCampaign").value = "federalise-europe";
+  $("#coCampaign").value = "federalise-europe";
 
   // ── Countries ─────────────────────────────────────────────────────────────────
   // ISO 3166-1 alpha-2 codes; names come from the browser. EU members are listed first.
@@ -668,6 +727,107 @@ dialog[open]{animation:pop .2s cubic-bezier(.2,.7,.1,1)}
       a.download = `${$("#hCampaign").value}-helpers-${new Date().toISOString().slice(0, 10)}.csv`;
       a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 1000);
     } catch (x) { err(x); } finally { b.disabled = false; }
+  });
+
+  // ── Contributions ─────────────────────────────────────────────────────────────
+  // Drafts sent from federalise.eu/contributor/ (supabase/contributions.sql). Review only, no publishing.
+  const CO_STATUS = { pending: "Pending", approved: "Approved", changes_requested: "Changes requested", rejected: "Rejected" };
+  const CO_KIND = { translation: "Translation", article: "Article" };
+  const coPill = st => `<span class="pill ${esc(st)}">${esc(CO_STATUS[st] || st)}</span>`;
+  let coRows = [], coCur = null;
+  // Shows only the formatting the editor offers; everything else is flattened to text. Never raw HTML.
+  const CO_OK = new Set(["P", "H2", "H3", "STRONG", "EM", "UL", "OL", "LI", "A", "BR", "BLOCKQUOTE"]);
+  const CO_RENAME = { B: "STRONG", I: "EM", H1: "H2", H4: "H3", DIV: "P" };
+  function coSafe(html) {
+    const doc = new DOMParser().parseFromString("<body>" + html + "</body>", "text/html");
+    const walk = (node, out) => {
+      for (const n of [...node.childNodes]) {
+        if (n.nodeType === 3) { out.appendChild(document.createTextNode(n.nodeValue)); continue; }
+        if (n.nodeType !== 1 || /^(SCRIPT|STYLE|IFRAME|OBJECT|EMBED|FORM|TEMPLATE|NOSCRIPT)$/.test(n.tagName)) continue;
+        const tag = CO_RENAME[n.tagName] || n.tagName;
+        if (!CO_OK.has(tag)) { walk(n, out); continue; }
+        const el = document.createElement(tag);
+        if (tag === "A") {
+          let h = ""; try { const u = new URL(n.getAttribute("href") || ""); if (/^(https?:|mailto:)$/.test(u.protocol)) h = u.href; } catch (_) {}
+          if (!h) { walk(n, out); continue; }
+          el.href = h; el.rel = "noopener nofollow"; el.target = "_blank";
+        }
+        walk(n, el); out.appendChild(el);
+      }
+    };
+    const box = document.createElement("div"); walk(doc.body, box); return box;
+  }
+  async function loadContributions() {
+    const st = $("#coStatus").value;
+    const f = `campaign=eq.${$("#coCampaign").value}` + (st ? `&status=eq.${st}` : "");
+    coRows = await rest(`contributions?select=id,task_id,author_name,author_email,kind,language,title,body_html,status,admin_notes,feedback,consent_text,created_at,reviewed_at&${f}&order=created_at.desc&limit=200`);
+    $("#coCount").textContent = `${coRows.length.toLocaleString("en-GB")} contribution${coRows.length === 1 ? "" : "s"}`;
+    $("#coBody").innerHTML = coRows.length ? coRows.map((r, i) =>
+      `<tr class="clickable" data-co="${i}" tabindex="0"><td><strong>${esc(r.title)}</strong></td><td>${esc(r.author_name)}<div class="muted small">${esc(r.author_email)}</div></td><td>${esc(CO_KIND[r.kind] || r.kind)}${r.language ? ` <span class="muted small">${esc(r.language)}</span>` : ""}</td><td class="muted">${fmtDate(r.created_at)}</td><td>${coPill(r.status)}</td></tr>`).join("")
+      : `<tr><td colspan="5" class="muted">Nothing here.</td></tr>`;
+  }
+  async function loadTasks() {
+    const rows = await rest(`contribution_tasks?select=id,kind,title,language,status&campaign=eq.${$("#coCampaign").value}&order=created_at.desc&limit=200`);
+    $("#tkBody").innerHTML = rows.length ? rows.map(r =>
+      `<tr><td>${esc(r.title)}</td><td>${esc(CO_KIND[r.kind] || r.kind)}</td><td>${esc(r.language || "")}</td><td><span class="pill ${r.status === "open" ? "approved" : "rejected"}">${r.status}</span></td>
+       <td style="white-space:nowrap"><button class="btn small" data-tkstatus="${r.status === "open" ? "closed" : "open"}" data-tk="${r.id}">${r.status === "open" ? "Close" : "Reopen"}</button> <button class="btn danger small" data-tkdel="${r.id}">Delete</button></td></tr>`).join("")
+      : `<tr><td colspan="5" class="muted">No jobs yet. Helpers can still send articles on topics of their own.</td></tr>`;
+  }
+  loaders.contributions = () => Promise.all([loadContributions(), loadTasks()]).then(refreshCoBadge).catch(e => {
+    if (/contribution/.test(e.message)) { $("#coCount").textContent = "Run supabase/contributions.sql in the Supabase SQL Editor to switch this on."; $("#coBody").innerHTML = ""; return; }
+    throw e;
+  });
+  async function refreshCoBadge() {
+    try { const n = await count("contributions", "status=eq.pending"); $("#coBadge").textContent = n; $("#coBadge").classList.toggle("hidden", !n); } catch (_) {}
+  }
+  $("#coCampaign").addEventListener("change", () => loaders.contributions().catch(err));
+  $("#coStatus").addEventListener("change", () => loadContributions().catch(err));
+  const openCo = i => {
+    const r = coCur = coRows[i]; if (!r) return;
+    $("#coTitle").textContent = r.title;
+    $("#coMeta").innerHTML = `${esc(CO_KIND[r.kind] || r.kind)}${r.language ? " into " + esc(r.language) : ""} · by ${esc(r.author_name)} (${esc(r.author_email)}) · sent ${fmtDate(r.created_at)} · ${coPill(r.status)}<br>Consent: “${esc(r.consent_text)}”`;
+    const pv = $("#coPreview"); pv.replaceChildren(coSafe(r.body_html));
+    $("#coNotes").value = r.admin_notes || ""; $("#coFeedback").value = r.feedback || "";
+    $("#coMsg").textContent = ""; $("#coDialog").showModal();
+  };
+  $("#coBody").addEventListener("click", e => { const t = e.target.closest("[data-co]"); if (t) openCo(+t.dataset.co); });
+  $("#coBody").addEventListener("keydown", e => { if (e.key === "Enter") { const t = e.target.closest("[data-co]"); if (t) openCo(+t.dataset.co); } });
+  $("#coClose").addEventListener("click", () => $("#coDialog").close());
+  async function coSave(status) {
+    const m = $("#coMsg"); m.className = "msg"; m.textContent = "Saving…";
+    if (status === "changes_requested" && !$("#coFeedback").value.trim()) { m.className = "msg err"; m.textContent = "Add feedback for the author so they know what to change."; return; }
+    try {
+      const body = { admin_notes: $("#coNotes").value.trim() || null, feedback: $("#coFeedback").value.trim() || null };
+      if (status) { body.status = status; body.reviewed_at = status === "pending" ? null : new Date().toISOString(); }
+      const row = await rest(`contributions?id=eq.${coCur.id}&select=id`, { method: "PATCH", prefer: "return=representation", body });
+      if (!row || !row.length) throw new Error("Not saved. Is this account still an admin?");
+      $("#coDialog").close(); await loadContributions(); refreshCoBadge();
+    } catch (x) { m.className = "msg err"; m.textContent = x.message; }
+  }
+  $("#coDialog").addEventListener("click", e => { const b = e.target.closest("[data-costatus]"); if (b) coSave(b.dataset.costatus); });
+  $("#coCopy").addEventListener("click", async () => {
+    const d = document.createElement("div"); d.appendChild(coSafe(coCur.body_html));
+    try { await navigator.clipboard.writeText(d.innerHTML); $("#coMsg").className = "msg"; $("#coMsg").textContent = "Cleaned HTML copied."; }
+    catch (_) { $("#coMsg").className = "msg err"; $("#coMsg").textContent = "Couldn't copy. Select the text in the preview instead."; }
+  });
+  $("#coDelete").addEventListener("click", async () => {
+    if (!confirm(`Permanently delete “${coCur.title}” by ${coCur.author_email}? Use this for erasure requests. It can't be undone.`)) return;
+    try { await rest(`contributions?id=eq.${coCur.id}`, { method: "DELETE" }); $("#coDialog").close(); await loadContributions(); refreshCoBadge(); } catch (x) { err(x); }
+  });
+  $("#tkForm").addEventListener("submit", async e => {
+    e.preventDefault();
+    const lang = $("#tkLang").value.trim().toLowerCase();
+    try {
+      await rest("contribution_tasks", { method: "POST", body: { campaign: $("#coCampaign").value, kind: $("#tkKind").value, title: $("#tkTitle").value.trim(), brief: $("#tkBrief").value.trim() || null, language: lang || null } });
+      e.target.reset(); await loadTasks();
+    } catch (x) { err(x); }
+  });
+  $("#tkBody").addEventListener("click", async e => {
+    const c = e.target.closest("[data-tk]"), d = e.target.closest("[data-tkdel]");
+    try {
+      if (c) { await rest(`contribution_tasks?id=eq.${c.dataset.tk}`, { method: "PATCH", body: { status: c.dataset.tkstatus } }); await loadTasks(); }
+      else if (d && confirm("Delete this job? Drafts already sent for it are kept.")) { await rest(`contribution_tasks?id=eq.${d.dataset.tkdel}`, { method: "DELETE" }); await loadTasks(); }
+    } catch (x) { err(x); }
   });
 
   // ── Compose ───────────────────────────────────────────────────────────────────

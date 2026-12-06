@@ -48,7 +48,8 @@ unsubscribe.html      one-click unsubscribe that deletes the member's record
 **Sending emails and the privacy inbox:** use the admin dashboard at `/admin/` (both campaigns). One-time setup: [`supabase/EMAIL-SETUP.md`](supabase/EMAIL-SETUP.md).
 
 ```
-admin/index.html                    the dashboard (login, members, write/preview/test/send, welcome email, sent log, inbox)
+admin/index.html                    the dashboard (login, members, helpers, contributions review queue, write/preview/test/send, welcome email, sent log, inbox)
+supabase/contributions.sql          drafts and translations from federalise.eu/contributor/: review queue, jobs, locked-down functions (run after helpers.sql)
 supabase/admin.sql                  admin allowlist, send log, inbox tables (run after schema.sql)
 supabase/welcome.sql                automatic welcome email: editable text, per-member status, trigger (run after admin.sql)
 supabase/country.sql                member country: from Cloudflare's cf-ipcountry header at sign-up (Federalise Europe only), admin editing, breakdown (run after admin.sql; re-run after schema.sql)
