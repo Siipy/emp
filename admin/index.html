@@ -186,6 +186,7 @@ dialog[open]{animation:pop .2s cubic-bezier(.2,.7,.1,1)}
   <nav aria-label="Sections">
     <button data-tab="overview">Overview</button>
     <button data-tab="members">Members</button>
+    <button data-tab="helpers">Helpers</button>
     <button data-tab="compose">Write email</button>
     <button data-tab="welcome">Welcome email</button>
     <button data-tab="sent">Sent</button>
@@ -223,6 +224,21 @@ dialog[open]{animation:pop .2s cubic-bezier(.2,.7,.1,1)}
       <p class="muted small" id="mCount"></p>
       <div class="tablewrap"><table><thead><tr><th>Email</th><th>First name</th><th>Country</th><th>Joined</th><th>Welcome</th><th></th></tr></thead><tbody id="mBody"></tbody></table></div>
       <div class="row" style="margin-top:12px"><button class="btn hidden" id="mMore">Load more</button></div>
+    </div>
+  </section>
+
+  <!-- Helpers -->
+  <section data-view="helpers" class="hidden">
+    <div class="pagehead"><h2>Helpers</h2></div>
+    <div class="card">
+      <div class="row" style="margin-bottom:16px">
+        <select id="hCampaign" style="width:auto"></select>
+        <input id="hSearch" type="search" placeholder="Search name, email or message" style="flex:1;min-width:180px">
+        <button class="btn" id="hExport">Download CSV</button>
+      </div>
+      <p class="muted small" id="hCount"></p>
+      <div class="tablewrap"><table><thead><tr><th>Name</th><th>Email</th><th>Country</th><th>Can help with</th><th>Message</th><th>Joined</th><th></th></tr></thead><tbody id="hBody"></tbody></table></div>
+      <div class="row" style="margin-top:12px"><button class="btn hidden" id="hMore">Load more</button></div>
     </div>
   </section>
 
@@ -436,11 +452,12 @@ dialog[open]{animation:pop .2s cubic-bezier(.2,.7,.1,1)}
   $("#signOut").addEventListener("click", signOut);
 
   // Fill campaign pickers
-  for (const sel of ["#mCampaign", "#cCampaign", "#wCampaign", "#oCountryCampaign"]) {
+  for (const sel of ["#mCampaign", "#hCampaign", "#cCampaign", "#wCampaign", "#oCountryCampaign"]) {
     $(sel).innerHTML = CAMPAIGNS.map(c => `<option value="${c.slug}">${esc(c.name)}</option>`).join("");
   }
 
   $("#oCountryCampaign").value = "federalise-europe";
+  $("#hCampaign").value = "federalise-europe";
 
   // ── Countries ─────────────────────────────────────────────────────────────────
   // ISO 3166-1 alpha-2 codes; names come from the browser. EU members are listed first.
@@ -575,6 +592,58 @@ dialog[open]{animation:pop .2s cubic-bezier(.2,.7,.1,1)}
       const a = document.createElement("a");
       a.href = URL.createObjectURL(new Blob([csv], { type: "text/csv" }));
       a.download = `${$("#mCampaign").value}-members-${new Date().toISOString().slice(0, 10)}.csv`;
+      a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 1000);
+    } catch (x) { err(x); } finally { b.disabled = false; }
+  });
+
+  // ── Helpers ───────────────────────────────────────────────────────────────────
+  // People who offered to volunteer through federalise.eu/help/ (supabase/helpers.sql).
+  let hOffset = 0;
+  const SKILLS = { translating: "Translating", social: "Social media", design: "Design", outreach: "Local outreach", writing: "Writing", other: "Other" };
+  const skillList = a => (a || []).map(k => SKILLS[k] || k).join(", ");
+  function hFilter() {
+    const q = $("#hSearch").value.trim().replace(/[,()*]/g, " ").trim();
+    return `campaign=eq.${$("#hCampaign").value}` + (q ? `&or=(name.ilike.*${encodeURIComponent(q)}*,email.ilike.*${encodeURIComponent(q)}*,message.ilike.*${encodeURIComponent(q)}*)` : "");
+  }
+  async function loadHelpers(reset) {
+    if (reset) { hOffset = 0; $("#hBody").innerHTML = ""; }
+    const f = hFilter();
+    const [rows, total] = await Promise.all([
+      rest(`helpers?select=id,name,email,country,skills,message,created_at&${f}&order=created_at.desc&offset=${hOffset}&limit=${PAGE}`), reset ? count("helpers", f) : null]);
+    if (total !== null) $("#hCount").textContent = `${total.toLocaleString("en-GB")} helper${total === 1 ? "" : "s"}`;
+    $("#hBody").insertAdjacentHTML("beforeend", rows.map(r =>
+      `<tr><td>${esc(r.name)}</td><td>${esc(r.email)}</td><td>${r.country ? esc(cnName(r.country)) : `<span class="muted small">—</span>`}</td><td>${esc(skillList(r.skills))}</td><td style="white-space:pre-wrap;min-width:220px">${esc(r.message)}</td><td class="muted">${fmtDay(r.created_at)}</td>
+       <td><button class="btn danger small" data-hdel="${r.id}" data-email="${esc(r.email)}">Delete</button></td></tr>`).join(""));
+    hOffset += rows.length;
+    $("#hMore").classList.toggle("hidden", rows.length < PAGE);
+  }
+  loaders.helpers = () => loadHelpers(true).catch(e => {
+    if (/helpers/.test(e.message)) { $("#hCount").textContent = "Run supabase/helpers.sql in the Supabase SQL Editor to switch this on."; return; }
+    throw e;
+  });
+  $("#hCampaign").addEventListener("change", () => loadHelpers(true).catch(err));
+  let ht; $("#hSearch").addEventListener("input", () => { clearTimeout(ht); ht = setTimeout(() => loadHelpers(true).catch(err), 300); });
+  $("#hMore").addEventListener("click", () => loadHelpers(false).catch(err));
+  $("#hBody").addEventListener("click", async e => {
+    const b = e.target.closest("[data-hdel]"); if (!b) return;
+    if (!confirm(`Permanently delete ${b.dataset.email} from the ${cname($("#hCampaign").value)} helpers? Use this for erasure requests. It can't be undone.`)) return;
+    b.disabled = true;
+    try { await rest(`helpers?id=eq.${b.dataset.hdel}`, { method: "DELETE" }); b.closest("tr").remove(); }
+    catch (x) { b.disabled = false; err(x); }
+  });
+  $("#hExport").addEventListener("click", async () => {
+    const b = $("#hExport"); b.disabled = true;
+    try {
+      let all = [];
+      for (let o = 0; ; o += 1000) {
+        const page = await rest(`helpers?select=name,email,country,skills,message,created_at,consented_at,consent_text&campaign=eq.${$("#hCampaign").value}&order=created_at.asc&offset=${o}&limit=1000`);
+        all = all.concat(page); if (page.length < 1000) break;
+      }
+      const cell = v => `"${String(v ?? "").replace(/"/g, '""')}"`;
+      const csv = ["name,email,country,skills,message,joined,consented_at,consent_text", ...all.map(r => [r.name, r.email, r.country, skillList(r.skills), r.message, r.created_at, r.consented_at, r.consent_text].map(cell).join(","))].join("\n");
+      const a = document.createElement("a");
+      a.href = URL.createObjectURL(new Blob([csv], { type: "text/csv" }));
+      a.download = `${$("#hCampaign").value}-helpers-${new Date().toISOString().slice(0, 10)}.csv`;
       a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 1000);
     } catch (x) { err(x); } finally { b.disabled = false; }
   });
