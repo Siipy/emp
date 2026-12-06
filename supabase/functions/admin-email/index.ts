@@ -8,6 +8,9 @@
 //   POST { action: "welcome_retry", campaign }                                  → re-sends failed welcomes
 //   POST { action: "approval_preview", helper_id }                              → { html, to, subject } (sends nothing)
 //   POST { action: "approve_email",    helper_id, resend? }                     → approves the helper and emails them once
+//   POST { action: "contribution_notify", contribution_id, kind: "reply"|"status" } → tells a contributor, by email, that
+//        there is news on their contribution (no message text is sent; they read it on their dashboard). Obeys the on/off
+//        switch and daily cap in public.contribution_notice_settings and the contributor's own opt-out.
 //
 // Every request must carry the signed-in user's access token (Authorization: Bearer …),
 // and that user must be listed in public.admins. Nothing here trusts the web page.
@@ -273,6 +276,7 @@ Deno.serve(async (req) => {
     if (action === "welcome_retry") return await welcomeRetry(p);
     if (action === "approval_preview") return await approvalPreview(p);
     if (action === "approve_email") return await approveAndEmail(p, admin);
+    if (action === "contribution_notify") return await contributionNotify(p);
 
     const campaign = String(p.campaign || "");
     const subject = String(p.subject || "").trim();
@@ -435,8 +439,8 @@ async function sendWelcome(m: WelcomeMember, idempotencyKey: string): Promise<"s
 const APPROVAL: Record<string, { url: string; subject: string; preheader: string; reason: string }> = {
   "federalise-europe": {
     url: "https://federalise.eu/contributor/?utm_source=email&utm_medium=approval&utm_campaign=contributor-approved",
-    subject: "You're in: welcome to the Federalise Europe contributors",
-    preheader: "Your offer to help has been accepted. Here's how to send your first draft.",
+    subject: "Welcome to the team, {name}!",
+    preheader: "We're so happy to have you. You're one of us now. Here's how to send your first draft.",
     reason: "You're getting this one-off email because you offered to help Federalise Europe and we've approved you as a contributor. It isn't a newsletter and doesn't put you on the email list. To be removed, reply to this email.",
   },
 };
@@ -447,17 +451,20 @@ function approvalMessage(h: ApprovalHelper) {
   const cfg = APPROVAL[h.campaign];
   if (!cfg) throw new HttpError(400, "Approval emails are only set up for Federalise Europe.");
   const first = (h.name || "").trim().split(/\s+/)[0] || "";
+  const subject = cfg.subject.replace("{name}", first || "friend");
   const body = [
+    `# Welcome to the team!`,
     `Hi ${first || "there"},`,
-    `Good news: your offer to help has been **accepted**. You can now write and translate for Federalise Europe.`,
-    `[button: Open the contributor page](${cfg.url})`,
+    `We are **really happy to have you**. Your offer to help has been accepted, and you're one of us now.`,
+    `From here on you're a voice for Federalise Europe: the words you write and translate help people across Europe understand why we need a Europe that works for its citizens. Thank you for giving your time to that.`,
+    `[button: Open your contributor page](${cfg.url})`,
     `## How it works`,
-    `- Sign in with this email address (${h.email}). There's no password: we email you a one-time link.\n- Pick a translation job or an article topic, or suggest your own, and send your draft.\n- I read every draft and may come back to you with changes.\n- **Nothing goes live without my approval.** Drafts only ever go to a review queue.`,
-    `Thank you for giving your time to this. It makes a real difference.`,
+    `- Sign in with this email address (${h.email}). There's no password: we email you a one-time link.\n- Pick a translation job or an article topic, or suggest your own, and write your draft. You can save it and come back to it later.\n- I read every draft and may come back to you with a few changes. You'll see my notes on your page and can reply to me there.\n- **Nothing goes live without my review.** Drafts only ever go to a review queue, and nothing is published automatically.`,
+    `Glad you're with us. Welcome aboard!`,
     `Dylan\nFederalise Europe`,
   ].join("\n\n");
-  const { html, text, brand } = renderEmail(h.campaign, cfg.subject, cfg.preheader, body, cfg.reason);
-  return { html, text, brand, subject: cfg.subject };
+  const { html, text, brand } = renderEmail(h.campaign, subject, cfg.preheader, body, cfg.reason);
+  return { html, text, brand, subject };
 }
 
 async function loadHelper(id: unknown): Promise<ApprovalHelper> {
@@ -500,5 +507,72 @@ async function approveAndEmail(p: Record<string, unknown>, admin: { id: string }
     console.error(e);
     await db(`helpers?id=eq.${h.id}`, { method: "PATCH", body: JSON.stringify({ approval_email_status: "failed", approval_email_error: String(e).slice(0, 500) }) }).catch(() => {});
     throw new HttpError(502, "The email couldn't be sent. They're approved, and you can try again. " + String(e).slice(0, 160));
+  }
+}
+
+
+// ── Contributor notifications (reply or status change on a contribution) ───────────────
+// Resend's free plan allows 100 emails a day, so these have their own on/off switch and a daily cap
+// (public.contribution_notice_settings, rolling 24 hours), plus at most one email per contribution
+// every 15 minutes. The email never contains the reply itself: it links to the dashboard.
+const NOTICE_URL = "https://federalise.eu/contributor/";
+const STATUS_LINE: Record<string, string> = {
+  changes_requested: "I've read it and left a few notes for you.",
+  approved: "**It's approved.** Thank you!",
+  published: "**It's live on the site.** Thank you!",
+  rejected: "I've decided not to use this one, and I've left a note explaining why.",
+};
+
+async function contributionNotify(p: Record<string, unknown>) {
+  const id = String(p.contribution_id || "");
+  const kind = p.kind === "status" ? "status" : "reply";
+  if (!/^[0-9a-f-]{36}$/i.test(id)) throw new HttpError(400, "Bad contribution id");
+  const skip = (reason: string, extra: Record<string, unknown> = {}) => json({ ok: true, sent: false, reason, ...extra });
+  const [c] = await db(`contributions?id=eq.${id}&select=id,campaign,helper_id,author_name,author_email,title,status,published_url`);
+  if (!c || c.status === "draft") return skip("not-found");
+  const brand = BRANDS[c.campaign];
+  if (!brand || c.campaign !== "federalise-europe") return skip("not-set-up");
+  const [cfg] = await db(`contribution_notice_settings?campaign=eq.${c.campaign}&select=enabled,daily_cap`);
+  if (!cfg || !cfg.enabled) return skip("off");
+  if (kind === "status" && !STATUS_LINE[c.status]) return skip("no-news");
+  const helpers = c.helper_id ? await db(`helpers?id=eq.${c.helper_id}&select=notify_replies`) : [];
+  if (!helpers.length) return skip("no-helper");
+  if (helpers[0].notify_replies === false) return skip("opted-out");
+
+  const since = new Date(Date.now() - 24 * 3600 * 1000).toISOString();
+  const recent = await db(`contribution_emails?contribution_id=eq.${id}&status=in.(sending,sent)&created_at=gte.${new Date(Date.now() - 15 * 60 * 1000).toISOString()}&select=id&limit=1`);
+  if (recent.length) return skip("recently-emailed");
+  const used = async () => (await db(`contribution_emails?status=in.(sending,sent)&created_at=gte.${since}&select=id&limit=1000`)).length;
+  if (await used() >= cfg.daily_cap) return skip("daily-cap", { used: cfg.daily_cap, cap: cfg.daily_cap });
+
+  // Claim a slot first, then re-count so two clicks at once can't both squeeze under the cap.
+  const [row] = await db("contribution_emails", { method: "POST", prefer: "return=representation", body: JSON.stringify({ contribution_id: id, kind }) });
+  const n = await used();
+  if (n > cfg.daily_cap) {
+    await db(`contribution_emails?id=eq.${row.id}`, { method: "PATCH", body: JSON.stringify({ status: "failed", error: "daily cap" }) });
+    return skip("daily-cap", { used: cfg.daily_cap, cap: cfg.daily_cap });
+  }
+  try {
+    const first = (c.author_name || "").trim().split(/\s+/)[0] || "there";
+    const title = String(c.title).replace(/[*\[\]()<>_`]/g, "").slice(0, 80);
+    const url = `${NOTICE_URL}?c=${c.id}&utm_source=email&utm_medium=notification&utm_campaign=contribution-${kind}`;
+    const lines = kind === "status"
+      ? [`Hi ${first},`, `There's news on **“${title}”**. ${STATUS_LINE[c.status]}`]
+      : [`Hi ${first},`, `I've replied to you about **“${title}”**.`];
+    if (kind === "status" && c.status === "published" && /^https:\/\//.test(c.published_url || "")) {
+      lines.push(`[button: See it on the site](${String(c.published_url).replace(/[()\s]/g, "")})`);
+    }
+    lines.push(`[button: ${kind === "reply" ? "Read my reply" : "Open your dashboard"}](${url})`,
+      `You can answer me from the same page. Dylan\nFederalise Europe`);
+    const subject = kind === "reply" ? "A reply about your contribution" : "News about your contribution";
+    const reason = "You're getting this because you sent a contribution to Federalise Europe. It isn't a newsletter and doesn't put you on the email list. To stop these emails, untick \"Email me when there's news\" at the bottom of your contributor dashboard, or reply to this email.";
+    const { html, text } = renderEmail(c.campaign, subject, "Open your contributor dashboard to read it.", lines.join("\n\n"), reason);
+    await resend("/emails", { from: brand.newsFrom, reply_to: brand.replyTo, to: [c.author_email], subject, html, text }, `contrib-notice-${row.id}`);
+    await db(`contribution_emails?id=eq.${row.id}`, { method: "PATCH", body: JSON.stringify({ status: "sent" }) });
+    return json({ ok: true, sent: true, used: n, cap: cfg.daily_cap });
+  } catch (e) {
+    console.error(e);
+    await db(`contribution_emails?id=eq.${row.id}`, { method: "PATCH", body: JSON.stringify({ status: "failed", error: String(e).slice(0, 300) }) }).catch(() => {});
+    throw new HttpError(502, "The email couldn't be sent: " + String(e).slice(0, 160));
   }
 }
