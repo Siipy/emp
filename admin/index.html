@@ -166,7 +166,16 @@ dialog[open]{animation:pop .2s cubic-bezier(.2,.7,.1,1)}
 .cardhead h3{margin:0}
 .pill.pending{background:#fde7d9;color:#8a3208}.pill.approved{background:#dff1e6;color:#185c38}.pill.changes_requested{background:#e3ecff;color:#1d3f99}.pill.rejected{background:#eee9df;color:#5b574e}
 @media (prefers-color-scheme:dark){.pill.pending{background:#4a2a14;color:#ffc79f}.pill.approved{background:#173a26;color:#9be0b6}.pill.changes_requested{background:#1f2c52;color:#b3c7ff}.pill.rejected{background:#2b2924;color:#a6a196}}
-.pill.changes_requested,.pill.pending{text-transform:none}
+.pill.changes_requested,.pill.pending,.pill.failed{text-transform:none}
+.pill.failed{background:#fbdad7;color:#8c1d16}
+.hact{display:flex;flex-direction:column;gap:6px;align-items:stretch}
+.hstat small{display:block;margin-top:4px;color:var(--ink3);font-size:12px}
+dialog.apdialog{width:min(680px,94vw);max-height:94vh;padding:0;border:1px solid var(--line);border-radius:14px;background:var(--panel);color:var(--ink);box-shadow:0 20px 60px rgba(0,0,0,.35)}
+dialog.apdialog::backdrop{background:rgba(10,10,8,.55)}
+.apdialog .cobody{padding:22px 26px;display:grid;gap:12px}
+.apdialog h2{margin:0;font-size:22px}
+.apdialog iframe{width:100%;height:min(480px,52vh);border:1px solid var(--line);border-radius:10px;background:#fff}
+.apdialog .meta{display:grid;grid-template-columns:auto 1fr;gap:4px 12px;font-size:14px}.apdialog .meta b{color:var(--ink3);font:600 11px/1.9 var(--f-mono);letter-spacing:.1em;text-transform:uppercase}
 tr.clickable{cursor:pointer}
 dialog.codialog{width:min(860px,94vw);max-height:92vh;padding:0;border:1px solid var(--line);border-radius:14px;background:var(--panel);color:var(--ink);box-shadow:0 20px 60px rgba(0,0,0,.35)}
 dialog.codialog::backdrop{background:rgba(10,10,8,.55)}
@@ -251,11 +260,13 @@ dialog.codialog::backdrop{background:rgba(10,10,8,.55)}
     <div class="card">
       <div class="row" style="margin-bottom:16px">
         <select id="hCampaign" style="width:auto"></select>
+        <select id="hStatus" style="width:auto"><option value="">All helpers</option><option value="waiting">Waiting for approval</option><option value="approved">Approved contributors</option></select>
         <input id="hSearch" type="search" placeholder="Search name, email or message" style="flex:1;min-width:180px">
         <button class="btn" id="hExport">Download CSV</button>
       </div>
+      <p class="muted small" style="margin-top:0">Approve a helper to let them sign in at federalise.eu/contributor/ and send drafts. <strong>Approve and email</strong> shows you the email first, then sends it once. Until you approve someone, they only see a "we'll be in touch" message.</p>
       <p class="muted small" id="hCount"></p>
-      <div class="tablewrap"><table><thead><tr><th>Name</th><th>Email</th><th>Country</th><th>Can help with</th><th>Message</th><th>Joined</th><th></th></tr></thead><tbody id="hBody"></tbody></table></div>
+      <div class="tablewrap"><table><thead><tr><th>Name</th><th>Email</th><th>Country</th><th>Can help with</th><th>Message</th><th>Joined</th><th>Contributor</th><th></th></tr></thead><tbody id="hBody"></tbody></table></div>
       <div class="row" style="margin-top:12px"><button class="btn hidden" id="hMore">Load more</button></div>
     </div>
   </section>
@@ -397,6 +408,15 @@ dialog.codialog::backdrop{background:rgba(10,10,8,.55)}
     <button class="btn" id="coCopy" type="button">Copy HTML</button>
     <button class="btn danger" id="coDelete" type="button" style="margin-left:auto">Delete</button>
   </div>
+</div></dialog>
+
+<dialog id="apDialog" class="apdialog"><div class="cobody">
+  <div class="cardhead"><h2 id="apTitle">Approve and email</h2><button class="btn small" id="apClose" type="button">Close</button></div>
+  <div class="meta"><b>To</b><span id="apTo"></span><b>From</b><span id="apFrom">Federalise Europe &lt;news@federalise.eu&gt;</span><b>Subject</b><span id="apSubject"></span></div>
+  <iframe id="apFrame" title="Email preview" sandbox=""></iframe>
+  <p class="muted small" id="apNote">This is exactly what they will receive. Sending approves them as a contributor and emails them once.</p>
+  <p class="msg" id="apMsg" aria-live="polite"></p>
+  <div class="actions"><button class="btn primary" id="apSend" type="button" disabled>Approve and send email</button><button class="btn" id="apCancel" type="button">Cancel</button></div>
 </div></dialog>
 
 <script src="../assets/config.js"></script>
@@ -684,27 +704,84 @@ dialog.codialog::backdrop{background:rgba(10,10,8,.55)}
   const skillList = a => (a || []).map(k => SKILLS[k] || k).join(", ");
   function hFilter() {
     const q = $("#hSearch").value.trim().replace(/[,()*]/g, " ").trim();
-    return `campaign=eq.${$("#hCampaign").value}` + (q ? `&or=(name.ilike.*${encodeURIComponent(q)}*,email.ilike.*${encodeURIComponent(q)}*,message.ilike.*${encodeURIComponent(q)}*)` : "");
+    const st = $("#hStatus").value;
+    return `campaign=eq.${$("#hCampaign").value}` + (st === "waiting" ? "&approved_at=is.null" : st === "approved" ? "&approved_at=not.is.null" : "") + (q ? `&or=(name.ilike.*${encodeURIComponent(q)}*,email.ilike.*${encodeURIComponent(q)}*,message.ilike.*${encodeURIComponent(q)}*)` : "");
+  }
+  // Contributor approval (supabase/approval.sql). Approving never emails by itself; "Approve and email" does, once.
+  function hStatus(r) {
+    if (!r.approved_at) return `<span class="pill pending">Not approved</span>`;
+    const s = r.approval_email_status;
+    if (s === "sent") return `<span class="pill approved">Approved</span><small>Emailed ${fmtDay(r.approval_emailed_at)}</small>`;
+    if (s === "failed") return `<span class="pill failed">Email failed</span><small>Approved, not emailed</small>`;
+    if (s === "sending") return `<span class="pill in_progress">Sending…</span>`;
+    return `<span class="pill approved">Approved</span><small>Not emailed</small>`;
+  }
+  function hActions(r) {
+    const d = `data-hid="${r.id}" data-email="${esc(r.email)}" data-name="${esc(r.name)}"`;
+    if (!r.approved_at) return `<button class="btn primary small" data-hmail="${r.id}" ${d}>Approve and email…</button><button class="btn small" data-happrove="1" ${d}>Approve without email</button>`;
+    const sent = r.approval_email_status === "sent";
+    return (sent ? `<button class="btn small" data-hmail="${r.id}" data-resend="1" ${d}>Send again…</button>` : `<button class="btn primary small" data-hmail="${r.id}" ${d}>Email them…</button>`) +
+      `<button class="btn small" data-happrove="0" ${d}>Remove approval</button>`;
   }
   async function loadHelpers(reset) {
     if (reset) { hOffset = 0; $("#hBody").innerHTML = ""; }
     const f = hFilter();
     const [rows, total] = await Promise.all([
-      rest(`helpers?select=id,name,email,country,skills,message,created_at&${f}&order=created_at.desc&offset=${hOffset}&limit=${PAGE}`), reset ? count("helpers", f) : null]);
+      rest(`helpers?select=id,name,email,country,skills,message,created_at,approved_at,approval_email_status,approval_emailed_at&${f}&order=created_at.desc&offset=${hOffset}&limit=${PAGE}`), reset ? count("helpers", f) : null]);
     if (total !== null) $("#hCount").textContent = `${total.toLocaleString("en-GB")} helper${total === 1 ? "" : "s"}`;
     $("#hBody").insertAdjacentHTML("beforeend", rows.map(r =>
       `<tr><td>${esc(r.name)}</td><td>${esc(r.email)}</td><td>${r.country ? esc(cnName(r.country)) : `<span class="muted small">—</span>`}</td><td>${esc(skillList(r.skills))}</td><td style="white-space:pre-wrap;min-width:220px">${esc(r.message)}</td><td class="muted">${fmtDay(r.created_at)}</td>
-       <td><button class="btn danger small" data-hdel="${r.id}" data-email="${esc(r.email)}">Delete</button></td></tr>`).join(""));
+       <td class="hstat">${hStatus(r)}</td>
+       <td><div class="hact">${hActions(r)}<button class="btn danger small" data-hdel="${r.id}" data-email="${esc(r.email)}">Delete</button></div></td></tr>`).join(""));
     hOffset += rows.length;
     $("#hMore").classList.toggle("hidden", rows.length < PAGE);
   }
   loaders.helpers = () => loadHelpers(true).catch(e => {
+    if (/approved_at|approval_email/.test(e.message)) { $("#hCount").textContent = "Run supabase/approval.sql in the Supabase SQL Editor to switch on contributor approval."; return; }
     if (/helpers/.test(e.message)) { $("#hCount").textContent = "Run supabase/helpers.sql in the Supabase SQL Editor to switch this on."; return; }
     throw e;
   });
   $("#hCampaign").addEventListener("change", () => loadHelpers(true).catch(err));
+  $("#hStatus").addEventListener("change", () => loadHelpers(true).catch(err));
   let ht; $("#hSearch").addEventListener("input", () => { clearTimeout(ht); ht = setTimeout(() => loadHelpers(true).catch(err), 300); });
   $("#hMore").addEventListener("click", () => loadHelpers(false).catch(err));
+  // Approve or remove approval, no email.
+  $("#hBody").addEventListener("click", async e => {
+    const b = e.target.closest("[data-happrove]"); if (!b) return;
+    const on = b.dataset.happrove === "1";
+    if (!on && !confirm(`Remove ${b.dataset.email} as a contributor? They'll no longer be able to submit at /contributor/. Their earlier drafts stay in the queue.`)) return;
+    if (on && !confirm(`Approve ${b.dataset.email} as a contributor WITHOUT sending an email? They won't be told.`)) return;
+    b.disabled = true;
+    try { await rest("rpc/set_helper_approved", { method: "POST", body: { p_id: b.dataset.hid, p_approved: on } }); await loadHelpers(true); }
+    catch (x) { b.disabled = false; err(x); }
+  });
+  // Approve and email: preview first, then one send. The server also refuses a second send.
+  const ap = { id: null, resend: false, busy: false };
+  $("#hBody").addEventListener("click", async e => {
+    const b = e.target.closest("[data-hmail]"); if (!b) return;
+    ap.id = b.dataset.hid; ap.resend = !!b.dataset.resend;
+    $("#apTitle").textContent = ap.resend ? "Send the approval email again" : "Approve and email";
+    $("#apTo").textContent = `${b.dataset.name} <${b.dataset.email}>`; $("#apSubject").textContent = "…"; $("#apFrame").srcdoc = "";
+    $("#apMsg").textContent = ""; $("#apSend").disabled = true; $("#apSend").textContent = ap.resend ? "Send again" : "Approve and send email";
+    $("#apNote").textContent = ap.resend ? "They have already been emailed. Only send again if the first one didn't reach them." : "This is exactly what they will receive. Sending approves them as a contributor and emails them once.";
+    $("#apDialog").showModal();
+    try {
+      const j = await fn({ action: "approval_preview", helper_id: ap.id });
+      $("#apSubject").textContent = j.subject; $("#apFrame").srcdoc = j.html;
+      $("#apSend").disabled = false;
+    } catch (x) { $("#apMsg").textContent = x.message; }
+  });
+  const apClose = () => { if (!ap.busy) $("#apDialog").close(); };
+  $("#apClose").addEventListener("click", apClose); $("#apCancel").addEventListener("click", apClose);
+  $("#apSend").addEventListener("click", async () => {
+    if (ap.busy) return;
+    ap.busy = true; $("#apSend").disabled = true; $("#apMsg").textContent = "Sending…";
+    try {
+      await fn({ action: "approve_email", helper_id: ap.id, resend: ap.resend });
+      $("#apMsg").textContent = "Sent. They're approved."; $("#apSend").textContent = "Sent";
+      ap.busy = false; await loadHelpers(true); setTimeout(() => $("#apDialog").open && $("#apDialog").close(), 1200);
+    } catch (x) { $("#apMsg").textContent = x.message; ap.busy = false; await loadHelpers(true).catch(() => {}); if (!/Already|already/.test(x.message)) $("#apSend").disabled = false; }
+  });
   $("#hBody").addEventListener("click", async e => {
     const b = e.target.closest("[data-hdel]"); if (!b) return;
     if (!confirm(`Permanently delete ${b.dataset.email} from the ${cname($("#hCampaign").value)} helpers? Use this for erasure requests. It can't be undone.`)) return;
