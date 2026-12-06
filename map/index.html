@@ -1,0 +1,80 @@
+<!doctype html>
+<html lang="en-GB">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Who's in · End Marginal Pricing</title>
+  <meta name="description" content="Where in the UK people have joined the campaign to decouple electricity prices from gas.">
+  <meta property="og:title" content="Where Britain is joining the campaign">
+  <meta property="og:description" content="Members of the End Marginal Pricing campaign, region by region. Add yours.">
+  <meta property="og:image" content="https://endmarginalpricing.org/assets/og-image.png">
+  <link rel="canonical" href="https://endmarginalpricing.org/map/">
+  <meta name="theme-color" content="#f1ece2">
+  <link rel="icon" href="../assets/icons/favicon.svg" type="image/svg+xml">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Big+Shoulders+Display:wght@500;700;900&family=Newsreader:ital,opsz,wght@0,6..72,400;0,6..72,600;1,6..72,400&family=JetBrains+Mono:wght@400;600&family=Archivo+Black&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="../assets/style.css">
+  <script src="/assets/analytics.js" defer></script>
+</head>
+<body>
+  <div class="grain" aria-hidden="true"></div>
+  <header class="masthead">
+    <a href="../" class="wordmark" aria-label="End Marginal Pricing, home"><svg class="wm-mark" viewBox="-2 0 34 34" aria-hidden="true"><polygon points="15,2 30,2 30,30 11,30" fill="#1f7a4a"/><polygon class="wm-slice" points="2,6 12,6 8.6,32 2,32" fill="#e5560f"/></svg><span class="wm-text">End Marginal Pricing</span></a>
+    <nav><a href="../#join" class="nav-cta">Join</a></nav>
+  </header>
+  <main class="doc" style="max-width:none">
+    <p class="label mono">Who's in</p>
+    <h1 id="mapTotal">Where Britain is joining</h1>
+    <div class="members-grid" style="margin-top:30px">
+      <svg class="ukmap" id="ukMap" role="img" aria-label="Map of the UK showing where members are"></svg>
+      <div>
+        <ol class="rank" id="mapRank"></ol>
+        <p class="small" id="mapNote">Loading…</p>
+        <a class="btn" href="../#join">Add yours</a>
+        <button type="button" class="btn ghost" id="mapShare">Share</button>
+      </div>
+    </div>
+    <div class="map-tip" id="mapTip" hidden><b></b><span></span></div>
+  </main>
+  <script src="../assets/config.js" defer></script>
+  <script src="../assets/uk-map.js" defer></script>
+  <script src="../assets/uk-map-view.js" defer></script>
+  <script src="../assets/supabase.js" defer></script>
+  <script defer>
+  addEventListener("DOMContentLoaded", () => {
+    const $ = s => document.querySelector(s), V = window.UKMapView, fmt = n => n.toLocaleString("en-GB");
+    const demo = /[?&]demo-map\b/.test(location.search);
+    const rows = demo ? Promise.resolve([{ region: "LON", stars: 48 }, { region: "SE", stars: 31 }, { region: "NW", stars: 22 }, { region: "SCT", stars: 17 }, { region: "YH", stars: 12 }, { region: "WLS", stars: 9 }, { region: "SW", stars: 8 }, { region: "WM", stars: 6 }])
+      : (window.empDb && window.empDb.ready ? window.empDb.regions() : Promise.reject());
+    const tip = $("#mapTip");
+    const hover = (c, e) => {
+      if (!c) { tip.hidden = true; return; }
+      tip.querySelector("b").textContent = V.names[c];
+      tip.querySelector("span").textContent = counts[c] ? fmt(counts[c]) + " members" : "Not enough members to show yet";
+      tip.hidden = false;
+      const r = tip.getBoundingClientRect();
+      tip.style.left = Math.max(8, Math.min(innerWidth - r.width - 8, e.clientX - r.width / 2)) + "px";
+      tip.style.top = Math.max(70, e.clientY - r.height - 18) + "px";
+    };
+    let counts = {};
+    V.draw($("#ukMap"), counts, { onHover: hover });
+    rows.then(list => {
+      list = Array.isArray(list) ? list : [];
+      list.forEach(r => { counts[r.region] = r.stars; });
+      V.draw($("#ukMap"), counts, { onHover: hover });
+      const ranked = list.slice().sort((a, b) => b.stars - a.stars);
+      if (!ranked.length) { $("#mapNote").textContent = "The map lights up as people join. A region appears once five or more people there are in."; return; }
+      const total = ranked.reduce((n, r) => n + r.stars, 0);
+      $("#mapTotal").textContent = `${fmt(total)} members and counting`;
+      $("#mapRank").innerHTML = ranked.map(r => `<li><span>${V.names[r.region]}</span><b>${fmt(r.stars)}</b><i style="--w:${(100 * r.stars / ranked[0].stars).toFixed(1)}%"></i></li>`).join("");
+      $("#mapNote").textContent = demo ? "Example numbers, for testing only." : "Regions with fewer than five members aren't shown, and counts are rounded slightly to protect privacy.";
+    }).catch(() => { $("#mapNote").textContent = "The map lights up soon."; });
+    $("#mapShare").addEventListener("click", async e => {
+      const url = "https://endmarginalpricing.org/map/";
+      try { if (navigator.share) await navigator.share({ title: "End Marginal Pricing", text: "Who's joined the campaign to decouple power prices from gas:", url }); else { await navigator.clipboard.writeText(url); e.target.textContent = "Link copied"; } } catch (_) {}
+    });
+  });
+  </script>
+</body>
+</html>

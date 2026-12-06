@@ -30,13 +30,20 @@ create table if not exists public.invite_joins (
 alter table public.invite_joins enable row level security;
 revoke all on table public.invite_joins from anon, authenticated, public;
 
+-- Region of the UK a member chose at sign-up (optional; see region.sql).
+alter table public.members add column if not exists region text;
+alter table public.members drop constraint if exists region_shape;
+alter table public.members add  constraint region_shape check (region is null or region in ('NE','NW','YH','EM','WM','EE','LON','SE','SW','SCT','WLS','NIR'));
+
 -- The old four-argument version would sit beside the new one and make calls ambiguous.
 drop function if exists public.join_campaign(text, text, text, text);
+drop function if exists public.join_campaign(text, text, text, text, text, text);
 
 -- Add a member to one campaign. Returns nothing either way.
 -- Keep the copies in schema.sql, country.sql and referrals.sql identical.
 create or replace function public.join_campaign(p_campaign text, p_email text, p_first_name text, p_consent_text text,
-                                                p_invite_code text default null, p_invited_by text default null)
+                                                p_invite_code text default null, p_invited_by text default null,
+                                                p_region text default null)
 returns void
 language plpgsql
 security definer
@@ -60,9 +67,10 @@ begin
   if p_campaign in ('federalise-europe') then
     c := public.request_country();
   end if;
-  insert into public.members (campaign, email, first_name, consent_text, country, country_source, invite_code, invited_by)
+  insert into public.members (campaign, email, first_name, consent_text, country, country_source, invite_code, invited_by, region)
   values (p_campaign, lower(btrim(p_email)), nullif(btrim(p_first_name), ''), btrim(p_consent_text),
-          c, case when c is null then null else 'signup' end, own, by_)
+          c, case when c is null then null else 'signup' end, own, by_,
+          case when p_region in ('NE','NW','YH','EM','WM','EE','LON','SE','SW','SCT','WLS','NIR') then p_region end)
   on conflict (campaign, (lower(email))) do nothing;
   if by_ is not null then
     insert into public.invite_joins (code, email_hash)
@@ -71,8 +79,8 @@ begin
   end if;
 end;
 $$;
-revoke all on function public.join_campaign(text, text, text, text, text, text) from public;
-grant execute on function public.join_campaign(text, text, text, text, text, text) to anon, authenticated;
+revoke all on function public.join_campaign(text, text, text, text, text, text, text) from public;
+grant execute on function public.join_campaign(text, text, text, text, text, text, text) to anon, authenticated;
 
 -- How many people joined through one invite code. The code is the only key: whoever
 -- holds the link can see its count, and nothing else.
