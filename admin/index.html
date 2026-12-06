@@ -232,6 +232,7 @@ dialog[open]{animation:pop .2s cubic-bezier(.2,.7,.1,1)}
     <div class="compose">
       <div class="card">
         <div class="field"><label for="cCampaign">Send to</label><select id="cCampaign"></select></div>
+        <div class="field"><label for="cSender">Send from</label><select id="cSender"><option value="news"></option><option value="hello"></option></select></div>
         <div class="field"><label for="cSubject">Subject</label><input id="cSubject" type="text" maxlength="200"></div>
         <div class="field"><label for="cPre">Preview text <span class="muted">(shown after the subject in most inboxes)</span></label><input id="cPre" type="text" maxlength="200"></div>
         <div class="field"><label for="cBody">Message</label><textarea id="cBody" spellcheck="true"></textarea></div>
@@ -587,7 +588,7 @@ dialog[open]{animation:pop .2s cubic-bezier(.2,.7,.1,1)}
     schedulePreview(0);
   }
   function saveDraft() { const d = {}; for (const k in fields) d[k] = fields[k].value; store.set(draftKey(), d); }
-  const current = () => ({ campaign: $("#cCampaign").value, subject: fields.subject.value, preheader: fields.preheader.value, body: fields.body.value });
+  const current = () => ({ campaign: $("#cCampaign").value, sender: $("#cSender").value, subject: fields.subject.value, preheader: fields.preheader.value, body: fields.body.value });
   let pt, pseq = 0;
   function schedulePreview(ms = 600) {
     clearTimeout(pt);
@@ -599,6 +600,13 @@ dialog[open]{animation:pop .2s cubic-bezier(.2,.7,.1,1)}
     }, ms);
   }
   loaders.compose = async () => { if (!$("#preview").srcdoc) loadDraft(); };
+  function sendersLabel() {
+    const dom = { "end-marginal-pricing": "endmarginalpricing.org", "federalise-europe": "federalise.eu" }[$("#cCampaign").value] || "";
+    $("#cSender").options[0].textContent = `news@${dom} (recommended)`;
+    $("#cSender").options[1].textContent = `hello@${dom}`;
+  }
+  $("#cCampaign").addEventListener("change", sendersLabel);
+  sendersLabel();
   $("#cCampaign").addEventListener("change", loadDraft);
   for (const k in fields) fields[k].addEventListener("input", () => { saveDraft(); schedulePreview(); });
   $("#cClear").addEventListener("click", () => { if (confirm("Clear this draft?")) { store.del(draftKey()); loadDraft(); } });
@@ -630,7 +638,7 @@ dialog[open]{animation:pop .2s cubic-bezier(.2,.7,.1,1)}
   $("#dGo").addEventListener("click", async () => {
     $("#dGo").disabled = true;
     try {
-      const { send_id, recipients } = await fn({ action: "broadcast", campaign: pending.campaign, subject: pending.subject, preheader: pending.preheader, body: pending.body, client_key: pending.client_key, confirm_count: pending.n });
+      const { send_id, recipients } = await fn({ action: "broadcast", campaign: pending.campaign, subject: pending.subject, preheader: pending.preheader, body: pending.body, sender: pending.sender, client_key: pending.client_key, confirm_count: pending.n });
       $("#dGo").classList.add("hidden"); $("#dCancel").classList.add("hidden"); $("#dInput").parentElement.classList.add("hidden");
       $("#dProgress").classList.remove("hidden");
       const poll = async () => {
@@ -719,7 +727,7 @@ dialog[open]{animation:pop .2s cubic-bezier(.2,.7,.1,1)}
   });
   $("#wTest").addEventListener("click", async () => {
     const c = wCurrent(), b = $("#wTest"); b.disabled = true; wSay("Sending test…");
-    try { const r = await fn({ action: "test", campaign: c.campaign, subject: "Welcome: " + c.subject, preheader: c.preheader, body: c.body }); wSay(`Test sent to ${r.to}. It shows "friend" where a first name would go.`, "ok"); }
+    try { const r = await fn({ action: "test", sender: "welcome", campaign: c.campaign, subject: "Welcome: " + c.subject, preheader: c.preheader, body: c.body }); wSay(`Test sent to ${r.to}. It shows "friend" where a first name would go.`, "ok"); }
     catch (x) { wSay(x.message, "err"); } finally { b.disabled = false; }
   });
 
