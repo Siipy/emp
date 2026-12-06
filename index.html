@@ -289,6 +289,9 @@
             <input id="j-name" name="name" autocomplete="given-name">
             <label for="j-email" class="mono">Email</label>
             <input id="j-email" name="email" type="email" autocomplete="email" required>
+            <label for="j-region" class="mono">Where in the UK? <span class="opt">(optional)</span></label>
+            <select id="j-region" name="region" autocomplete="off"><option value="">Prefer not to say</option><option value="NE">North East</option><option value="NW">North West</option><option value="YH">Yorkshire and the Humber</option><option value="EM">East Midlands</option><option value="WM">West Midlands</option><option value="EE">East of England</option><option value="LON">London</option><option value="SE">South East</option><option value="SW">South West</option><option value="WLS">Wales</option><option value="SCT">Scotland</option><option value="NIR">Northern Ireland</option></select>
+            <p class="small region-note">Only the region is kept, never your address. It adds one to your region on our public map and nothing else.</p>
             <div class="hp" aria-hidden="true"><label for="j-website">Leave this empty</label><input id="j-website" name="website" tabindex="-1" autocomplete="off"></div>
             <label class="check"><input type="checkbox" name="consent" required> <span class="consent-text">Email me campaign updates from End Marginal Pricing. I can unsubscribe at any time.</span></label>
             <button type="submit">Become a member</button>
@@ -311,6 +314,21 @@
       <div class="share">
         <p class="mono">Pass it on</p>
         <button type="button" class="btn ghost share-btn" data-track="Share"><svg class="ico" aria-hidden="true"><use href="#i-share"/></svg>Share this page</button>
+      </div>
+    </section>
+
+    <!-- Member map: hidden until the database has enough members in a region to show -->
+    <section class="members-sec" id="members" hidden>
+      <p class="label mono">Who's in</p>
+      <h2 id="membersTitle">Members across the UK</h2>
+      <div class="members-grid">
+        <svg class="ukmap" id="ukMapMini" role="img" aria-label="Map of the UK showing where members are"></svg>
+        <div>
+          <ol class="rank" id="membersRank"></ol>
+          <p class="small" id="membersNote">Regions appear once five or more people there have joined.</p>
+          <a class="btn ghost" href="map/" data-track="Map click" data-track-place="homepage">See the full map</a>
+          <a class="btn" href="#join" style="margin-left:6px">Add yours</a>
+        </div>
       </div>
     </section>
   </main>
@@ -348,6 +366,8 @@
   </footer>
 
   <script src="assets/config.js" defer></script>
+  <script src="assets/uk-map.js" defer></script>
+  <script src="assets/uk-map-view.js" defer></script>
   <script src="assets/supabase.js" defer></script>
   <script src="assets/main.js" defer></script>
 </body>

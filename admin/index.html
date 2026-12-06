@@ -207,6 +207,10 @@ dialog[open]{animation:pop .2s cubic-bezier(.2,.7,.1,1)}
       <div id="countryBreakdown" class="muted">Loading…</div>
     </div>
     <div class="card" style="margin-top:18px">
+      <div class="cardhead"><h3>UK regions</h3><span class="muted small">End Marginal Pricing</span></div>
+      <div id="regionBreakdown" class="muted">Loading…</div>
+    </div>
+    <div class="card" style="margin-top:18px">
       <h3>Privacy requests</h3>
       <div id="privacySummary" class="muted">Loading…</div>
     </div>
@@ -500,6 +504,24 @@ dialog[open]{animation:pop .2s cubic-bezier(.2,.7,.1,1)}
   }
   $("#oCountryCampaign").addEventListener("change", () => loadCountries().catch(err));
 
+  const REGION_NAMES = { NE: "North East", NW: "North West", YH: "Yorkshire and the Humber", EM: "East Midlands", WM: "West Midlands", EE: "East of England", LON: "London", SE: "South East", SW: "South West", WLS: "Wales", SCT: "Scotland", NIR: "Northern Ireland" };
+  async function loadRegions() {
+    const box = $("#regionBreakdown");
+    let rows;
+    try { rows = await rest("rpc/member_regions", { method: "POST", body: { p_campaign: "end-marginal-pricing" } }); }
+    catch (e) {
+      if (/member_regions|function/i.test(e.message)) { box.textContent = "Run supabase/region.sql in the Supabase SQL Editor to switch this on."; return; }
+      throw e;
+    }
+    const total = rows.reduce((n, r) => n + Number(r.members), 0);
+    if (!total) { box.textContent = "No members yet."; return; }
+    const known = rows.filter(r => r.region), unknown = total - known.reduce((n, r) => n + Number(r.members), 0);
+    const max = Math.max(1, ...known.map(r => Number(r.members)));
+    box.className = "";
+    box.innerHTML = (known.length ? `<div class="cbars">${known.map(r => `<div>${esc(REGION_NAMES[r.region] || r.region)}</div><div><div class="bar" style="width:${Number(r.members) / max * 100}%"></div></div><div class="n">${Number(r.members).toLocaleString("en-GB")} · ${Math.round(r.members / total * 100)}%</div>`).join("")}</div>` : "")
+      + `<p class="muted small" style="margin:12px 0 0">${unknown.toLocaleString("en-GB")} of ${total.toLocaleString("en-GB")} member${total === 1 ? "" : "s"} didn't choose a region. The public map shows only regions with 5 or more.</p>`;
+  }
+
   // ── Overview ──────────────────────────────────────────────────────────────────
   loaders.overview = async () => {
     const d7 = new Date(Date.now() - 7 * 864e5).toISOString(), d30 = new Date(Date.now() - 30 * 864e5).toISOString();
@@ -511,7 +533,7 @@ dialog[open]{animation:pop .2s cubic-bezier(.2,.7,.1,1)}
         <div class="deltas"><span class="delta"><b>+${w.toLocaleString("en-GB")}</b> this week</span><span class="delta"><b>+${m.toLocaleString("en-GB")}</b> in 30 days</span></div></div>`;
     }));
     $("#overviewCards").innerHTML = cards.join("");
-    loadCountries().catch(err);
+    loadCountries().catch(err); loadRegions().catch(err);
     const open = await rest(`inbound_emails?select=id,due_at,status&is_privacy=eq.true&status=in.(new,in_progress)&order=due_at.asc`);
     const overdue = open.filter(r => new Date(r.due_at) < new Date()).length;
     $("#privacySummary").innerHTML = open.length
