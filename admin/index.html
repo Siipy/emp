@@ -1087,7 +1087,8 @@ dialog.codialog::backdrop{background:rgba(10,10,8,.55)}
     const c = current();
     if (!c.subject.trim() || !c.body.trim()) return say("Add a subject and a message first.", "err");
     try {
-      const n = await count("members", `campaign=eq.${c.campaign}`);
+      // Only people who want email (not map-only stars, not unconfirmed); falls back before star-signup.sql is run.
+      const n = await count("members", `campaign=eq.${c.campaign}&membership=eq.member&confirmed_at=not.is.null`).catch(() => count("members", `campaign=eq.${c.campaign}`));
       pending = { ...c, n, client_key: crypto.randomUUID() };
       $("#dTitle").textContent = `Send to all of ${cname(c.campaign)}?`;
       $("#dText").innerHTML = `“${esc(c.subject)}” will go to <strong>${n.toLocaleString("en-GB")}</strong> member${n === 1 ? "" : "s"} now. This can't be undone. Did you send yourself a test?`;
