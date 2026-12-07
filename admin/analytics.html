@@ -239,6 +239,11 @@ html.embed main{padding:0 0 24px}
       <div class="phead"><h2>Technology</h2><div class="tabs" data-panel="tech"><button data-k="devices" aria-pressed="true">Devices</button><button data-k="browsers">Browsers</button><button data-k="os">Systems</button><button data-k="languages">Languages</button></div></div>
       <div class="tablewrap" id="techTable"></div>
     </div>
+    <div class="card hidden" id="signupsCard">
+      <div class="phead"><h2>Sign-ups: members vs star-only</h2><span class="sub" id="signupsSub">Members get campaign email; star-only go on the map only.</span></div>
+      <div id="signupsKpis" class="kpis" style="margin-bottom:14px"></div>
+      <div id="signupsChart"></div>
+    </div>
     <div class="card">
       <div class="phead"><h2>Actions</h2><span class="sub">Sign-ups, enquiries, shares, clicks. Click one for details.</span></div>
       <div class="tablewrap" id="eventsTable"></div>
@@ -427,6 +432,9 @@ html.embed main{padding:0 0 24px}
       if (my !== loading) return;
       data = r; $("#toast").textContent = "";
       render();
+      // Members vs star-only over time (supabase/analytics-signups.sql). Hidden until that is run.
+      rpc("analytics_signups", { p_site: state.site || null, p_from: from.toISOString(), p_to: to.toISOString(), p_tz: TZ })
+        .then(s => { if (my === loading) renderSignups(s); }).catch(() => $("#signupsCard").classList.add("hidden"));
     } catch (e) {
       if (e.message !== "signed-out") $("#toast").textContent = e.message;
     } finally {
@@ -468,6 +476,28 @@ html.embed main{padding:0 0 24px}
     renderSites(); renderNewsletters();
     renderPanel("pages"); renderPanel("sources"); renderPanel("tech");
     renderCountries(); renderEvents(); renderLengths(); renderHeat(); renderRecent();
+  }
+
+  // Sign-ups split: member share is the number to watch. A drop means people stop choosing to become members.
+  function renderSignups(s) {
+    const T = s.totals || {}, P = s.previous || {}, card = $("#signupsCard");
+    const tot = o => (Number(o.member) || 0) + (Number(o.star) || 0), share = o => tot(o) ? Math.round(Number(o.member) / tot(o) * 100) : null;
+    const now = share(T), was = share(P);
+    if (!tot(T) && !Number(T.old) && !tot(P)) { card.classList.add("hidden"); return; }
+    card.classList.remove("hidden");
+    const d = (c, p) => delta(c, p);
+    $("#signupsKpis").innerHTML = [
+      { k: "Became members", v: num(T.member), dd: d(T.member, P.member) },
+      { k: "Star-only", v: num(T.star), dd: d(T.star, P.star) },
+      { k: "Member share", v: now === null ? "–" : now + "%", dd: was === null ? "" : "previous period " + was + "%" },
+      ...(Number(T.old) ? [{ k: "Before the split", v: num(T.old), dd: "no type recorded" }] : []),
+    ].map(t => `<div class="kpi"><div class="k">${t.k}</div><div class="v">${t.v}</div><div class="d">${esc(t.dd || "")}</div></div>`).join("");
+    const S = s.series || [], max = Math.max(1, ...S.map(r => Number(r.member) + Number(r.star) + Number(r.old)));
+    const label = t => { const x = new Date(t); return isNaN(x) ? t : x.toLocaleDateString("en-GB", { day: "numeric", month: "short" }); };
+    $("#signupsChart").innerHTML = `<div style="display:flex;align-items:flex-end;gap:3px;height:120px">${S.map(r => {
+      const m = Number(r.member), st = Number(r.star), o = Number(r.old), h = v => (v / max * 100).toFixed(1) + "%";
+      return `<div title="${esc(label(r.t))}: ${m} members, ${st} star-only${o ? ", " + o + " before the split" : ""}" style="flex:1;min-width:2px;height:100%;display:flex;flex-direction:column-reverse"><div style="height:${h(m)};background:var(--series-1)"></div><div style="height:${h(st)};background:var(--accent-2)"></div><div style="height:${h(o)};background:var(--soft)"></div></div>`;
+    }).join("")}</div><p class="muted small" style="margin:8px 0 0"><span style="color:var(--series-1)">■</span> members &nbsp; <span style="color:var(--accent-2)">■</span> star-only &nbsp; Hover a bar for the day.</p>`;
   }
 
   // Line chart with crosshair tooltip
