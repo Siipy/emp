@@ -424,6 +424,7 @@ dialog.codialog::backdrop{background:rgba(10,10,8,.55)}
   <section data-view="inbox" class="hidden">
     <div class="pagehead"><h2>Inbox</h2></div>
     <div class="row" style="margin-bottom:12px">
+      <button class="btn primary" id="iNew">New email</button>
       <select id="iFilter" style="width:auto">
         <option value="open">Open (new and in progress)</option>
         <option value="privacy">Privacy requests</option>
@@ -1297,8 +1298,11 @@ dialog.codialog::backdrop{background:rgba(10,10,8,.55)}
           ${["new", "in_progress", "done", "spam"].map(s => `<option value="${s}" ${m.status === s ? "selected" : ""}>${s.replace("_", " ")}</option>`).join("")}</select></div>
       </div>
       <div class="field"><label for="iNotes">Private notes</label><textarea id="iNotes" style="min-height:70px">${esc(m.notes)}</textarea></div>
-      <div class="field"><label for="iReply">Reply (sent from ${esc(m.to_address)})</label><textarea id="iReply" style="min-height:140px" placeholder="Hello,&#10;&#10;…"></textarea></div>
+      <div class="field"><label for="iReply">Reply (sent from ${esc(m.to_address)})</label><textarea id="iReply" style="min-height:140px" placeholder="Hello,&#10;&#10;…"></textarea>
+        <p class="muted small" style="margin:6px 0 0">Same formatting as the newsletters: <code># Heading</code>, <code>**bold**</code>, <code>[button: Label](https://…)</code> on its own line, <code>{{first_name|friend}}</code>. “Dylan, ${esc((BRAND_NAMES[m.campaign]) || "")}” is added at the end, and the message you're replying to is quoted underneath.</p></div>
       <div class="row"><button class="btn primary" id="iSend">Send reply</button><button class="btn" id="iSave">Save status and notes</button></div>
+      <div style="margin-top:14px"><div class="row" style="justify-content:space-between;margin-bottom:6px"><h3 style="margin:0">Preview of your reply</h3><span class="muted small" id="iPvState"></span></div>
+        <iframe class="preview" id="iPreview" title="Reply preview" sandbox="" style="height:560px"></iframe></div>
       <p class="msg" id="iMsg" aria-live="polite"></p>`;
     const wrap = $("#iBodyWrap");
     if (m.html_body) {
@@ -1310,6 +1314,17 @@ dialog.codialog::backdrop{background:rgba(10,10,8,.55)}
       const p = document.createElement("pre"); p.className = "plain"; p.textContent = m.text_body || "(No body. The content may still be loading; try Refresh.)"; wrap.appendChild(p);
     }
     const msg = (t, c) => { const e = $("#iMsg"); e.textContent = t; e.className = "msg " + (c || ""); };
+    let pvT, pvN = 0;
+    const pv = (ms = 500) => {
+      clearTimeout(pvT);
+      pvT = setTimeout(async () => {
+        const n = ++pvN;
+        try { const { html } = await fn({ action: "reply_preview", inbound_id: id, body: $("#iReply").value }); if (n === pvN) { $("#iPreview").srcdoc = html; $("#iPvState").textContent = "Shown with the name from the original message"; } }
+        catch (x) { if (n === pvN) $("#iPvState").textContent = x.message; }
+      }, ms);
+    };
+    $("#iReply").addEventListener("input", () => pv());
+    pv(0);
     $("#iSave").addEventListener("click", async () => {
       const status = $("#iStatus").value;
       try {
@@ -1324,6 +1339,45 @@ dialog.codialog::backdrop{background:rgba(10,10,8,.55)}
       catch (x) { b.disabled = false; msg(x.message, "err"); }
     });
   }
+
+  // New outreach email: written from the Inbox, sent one-to-one from outreach@ with the branded layout.
+  const BRAND_NAMES = { "federalise-europe": "Federalise Europe", "end-marginal-pricing": "End Marginal Pricing" };
+  $("#iNew").addEventListener("click", () => {
+    iSel = null;
+    document.querySelectorAll(".mitem").forEach(b => b.setAttribute("aria-selected", "false"));
+    $("#iDetail").innerHTML = `
+      <h2 style="margin-bottom:10px">New email</h2>
+      <div class="row" style="margin-bottom:10px">
+        <div style="flex:1;min-width:150px"><label for="oCampaign">Campaign</label><select id="oCampaign"><option value="federalise-europe">Federalise Europe</option><option value="end-marginal-pricing">End Marginal Pricing</option></select></div>
+        <div style="flex:1;min-width:150px"><label for="oFrom">Send from</label><select id="oFrom"><option value="outreach">outreach@</option><option value="hello">hello@</option></select></div>
+      </div>
+      <div class="field"><label for="oTo">To (one person)</label><input id="oTo" type="email" autocomplete="off" placeholder="name@example.org"></div>
+      <div class="field"><label for="oName">Their first name <span class="muted">(optional, used for {{first_name|friend}})</span></label><input id="oName" type="text" autocomplete="off"></div>
+      <div class="field"><label for="oSubject">Subject</label><input id="oSubject" type="text" maxlength="200"></div>
+      <div class="field"><label for="oBody">Message</label><textarea id="oBody" style="min-height:180px" placeholder="Hi {{first_name|there}},&#10;&#10;…"></textarea>
+        <p class="muted small" style="margin:6px 0 0">Same formatting as the newsletters: <code># Heading</code>, <code>**bold**</code>, <code>[button: Label](https://…)</code> on its own line. “Dylan, Federalise Europe” is added at the end. There's no unsubscribe footer: it's a personal one-to-one email.</p></div>
+      <div class="row"><button class="btn primary" id="oSend">Send email</button></div>
+      <p class="msg" id="oMsg" aria-live="polite"></p>
+      <div style="margin-top:14px"><div class="row" style="justify-content:space-between;margin-bottom:6px"><h3 style="margin:0">Preview</h3><span class="muted small" id="oPvState"></span></div>
+        <iframe class="preview" id="oPreview" title="Email preview" sandbox="" style="height:560px"></iframe></div>`;
+    const cur = () => ({ campaign: $("#oCampaign").value, from: $("#oFrom").value, to: $("#oTo").value, to_name: $("#oName").value, subject: $("#oSubject").value, body: $("#oBody").value });
+    let t, n0 = 0; const key = crypto.randomUUID();
+    const pv = (ms = 500) => { clearTimeout(t); t = setTimeout(async () => {
+      const n = ++n0;
+      try { const { html } = await fn({ action: "outreach_preview", ...cur() }); if (n === n0) { $("#oPreview").srcdoc = html; $("#oPvState").textContent = ""; } }
+      catch (x) { if (n === n0) $("#oPvState").textContent = x.message; } }, ms); };
+    for (const i of ["#oCampaign", "#oFrom", "#oName", "#oSubject", "#oBody", "#oTo"]) $(i).addEventListener("input", () => pv());
+    pv(0);
+    const msg = (t, c) => { const e = $("#oMsg"); e.textContent = t; e.className = "msg " + (c || ""); };
+    $("#oSend").addEventListener("click", async () => {
+      const c = cur();
+      if (!c.to || !c.subject.trim() || !c.body.trim()) return msg("Add who it's to, a subject and a message first.", "err");
+      if (!confirm(`Send this email to ${c.to} from ${c.from}@?`)) return;
+      const b = $("#oSend"); b.disabled = true; msg("Sending…");
+      try { const r = await fn({ action: "outreach_send", ...c, client_key: key }); msg(`Sent to ${r.to}.`, "ok"); }
+      catch (x) { b.disabled = false; msg(x.message, "err"); }
+    });
+  });
 
   // ── Start ─────────────────────────────────────────────────────────────────────
   if (session) enter(); else show("login");
