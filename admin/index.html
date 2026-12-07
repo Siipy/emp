@@ -237,7 +237,7 @@ dialog.codialog::backdrop{background:rgba(10,10,8,.55)}
     <div class="pagehead"><div><p class="eyebrow" id="oDate"></p><h2>Overview</h2></div></div>
     <div class="grid g2" id="overviewCards"></div>
     <div class="card" style="margin-top:18px">
-      <div class="cardhead"><h3>Where members are from</h3><select id="oCountryCampaign" style="width:auto"></select></div>
+      <div class="cardhead"><h3>Where members and stars are from</h3><select id="oCountryCampaign" style="width:auto"></select></div>
       <div id="countryBreakdown" class="muted">Loading…</div>
     </div>
     <div class="card" style="margin-top:18px">
@@ -256,11 +256,12 @@ dialog.codialog::backdrop{background:rgba(10,10,8,.55)}
     <div class="card">
       <div class="row" style="margin-bottom:16px">
         <select id="mCampaign" style="width:auto"></select>
+        <select id="mType" style="width:auto"><option value="">Everyone</option><option value="member">Members (confirmed)</option><option value="unconfirmed">Unconfirmed members</option><option value="star">Star-only</option></select>
         <input id="mSearch" type="search" placeholder="Search email or name" style="flex:1;min-width:180px">
         <button class="btn" id="mExport">Download CSV</button>
       </div>
       <p class="muted small" id="mCount"></p>
-      <div class="tablewrap"><table><thead><tr><th>Email</th><th>First name</th><th>Country</th><th>Joined</th><th>Welcome</th><th></th></tr></thead><tbody id="mBody"></tbody></table></div>
+      <div class="tablewrap"><table><thead><tr><th>Email</th><th>First name</th><th>Country</th><th>Type</th><th>Joined</th><th>Welcome</th><th></th></tr></thead><tbody id="mBody"></tbody></table></div>
       <div class="row" style="margin-top:12px"><button class="btn hidden" id="mMore">Load more</button></div>
     </div>
   </section>
@@ -681,10 +682,18 @@ dialog.codialog::backdrop{background:rgba(10,10,8,.55)}
   loaders.overview = async () => {
     const d7 = new Date(Date.now() - 7 * 864e5).toISOString(), d30 = new Date(Date.now() - 30 * 864e5).toISOString();
     const cards = await Promise.all(CAMPAIGNS.map(async c => {
-      const [all, w, m] = await Promise.all([
-        count("members", `campaign=eq.${c.slug}`), count("members", `campaign=eq.${c.slug}&created_at=gte.${d7}`), count("members", `campaign=eq.${c.slug}&created_at=gte.${d30}`)]);
+      const b = `campaign=eq.${c.slug}`;
+      let split = null, all, w, m;
+      try {
+        // Members who get email vs map-only stars vs not yet confirmed (supabase/star-signup.sql).
+        const [mem, st, un] = await Promise.all([count("members", `${b}&${T_MEMBER}`), count("members", `${b}&${T_STAR}`), count("members", `${b}&${T_UNCONF}`)]);
+        split = { st, un }; all = mem;
+        [w, m] = await Promise.all([count("members", `${b}&${T_MEMBER}&created_at=gte.${d7}`), count("members", `${b}&${T_MEMBER}&created_at=gte.${d30}`)]);
+      } catch (_) {
+        [all, w, m] = await Promise.all([count("members", b), count("members", `${b}&created_at=gte.${d7}`), count("members", `${b}&created_at=gte.${d30}`)]);
+      }
       return `<div class="card statcard" style="--c:${c.color}"><h3><span class="camp-dot" style="background:${c.color}"></span>${esc(c.name)}</h3>
-        <div class="stat">${all.toLocaleString("en-GB")}</div><p class="stat-label">Members</p>
+        <div class="stat">${all.toLocaleString("en-GB")}</div><p class="stat-label">Members${split ? " (confirmed, get emails)" : ""}</p>${split ? `<p class="muted small" style="margin:4px 0 0"><b>${split.st.toLocaleString("en-GB")}</b> star-only (map, no email) · <b>${split.un.toLocaleString("en-GB")}</b> unconfirmed</p>` : ""}
         <div class="deltas"><span class="delta"><b>+${w.toLocaleString("en-GB")}</b> this week</span><span class="delta"><b>+${m.toLocaleString("en-GB")}</b> in 30 days</span></div></div>`;
     }));
     $("#overviewCards").innerHTML = cards.join("");
@@ -704,38 +713,56 @@ dialog.codialog::backdrop{background:rgba(10,10,8,.55)}
   }
 
   // ── Members ───────────────────────────────────────────────────────────────────
-  let mOffset = 0, welcomeCols = true, countryCols = true; const PAGE = 200;
+  let mOffset = 0, welcomeCols = true, countryCols = true, typeCols = true;
+  // Member = wants campaign email and has confirmed it. Unconfirmed = asked to be a member, not yet clicked the link (gets no email, not on the map). Star-only = on the map, never emailed (also people who unsubscribed). Needs supabase/star-signup.sql.
+  const T_MEMBER = "membership=eq.member&confirmed_at=not.is.null", T_UNCONF = "membership=eq.member&confirmed_at=is.null", T_STAR = "membership=eq.star"; const PAGE = 200;
   function mFilter() {
     const q = $("#mSearch").value.trim().replace(/[,()*]/g, " ").trim();
-    return `campaign=eq.${$("#mCampaign").value}` + (q ? `&or=(email.ilike.*${encodeURIComponent(q)}*,first_name.ilike.*${encodeURIComponent(q)}*)` : "");
+    const t = typeCols ? { member: T_MEMBER, unconfirmed: T_UNCONF, star: T_STAR }[$("#mType").value] : "";
+    return `campaign=eq.${$("#mCampaign").value}` + (t ? "&" + t : "") + (q ? `&or=(email.ilike.*${encodeURIComponent(q)}*,first_name.ilike.*${encodeURIComponent(q)}*)` : "");
   }
   async function loadMembers(reset) {
     if (reset) { mOffset = 0; $("#mBody").innerHTML = ""; }
     const f = mFilter();
     const [rows, total] = await Promise.all([
-      rest(`members?select=id,email,first_name,created_at${countryCols ? ",country,country_source" : ""}${welcomeCols ? ",welcome_status,welcome_error" : ""}&${f}&order=created_at.desc&offset=${mOffset}&limit=${PAGE}`), reset ? count("members", f) : null]);
-    if (total !== null) $("#mCount").textContent = `${total.toLocaleString("en-GB")} member${total === 1 ? "" : "s"}`;
+      rest(`members?select=id,email,first_name,created_at${typeCols ? ",membership,confirmed_at,emails_stopped_at" : ""}${countryCols ? ",country,country_source" : ""}${welcomeCols ? ",welcome_status,welcome_error" : ""}&${f}&order=created_at.desc&offset=${mOffset}&limit=${PAGE}`), reset ? count("members", f) : null]);
+    if (total !== null) {
+      $("#mCount").textContent = `${total.toLocaleString("en-GB")} ${typeCols ? "people" : total === 1 ? "member" : "members"}`;
+      if (typeCols) {
+        const base = `campaign=eq.${$("#mCampaign").value}`;
+        Promise.all([count("members", `${base}&${T_MEMBER}`), count("members", `${base}&${T_UNCONF}`), count("members", `${base}&${T_STAR}`)])
+          .then(([m, u, st]) => { $("#mCount").textContent += ` · ${m.toLocaleString("en-GB")} members · ${u.toLocaleString("en-GB")} unconfirmed · ${st.toLocaleString("en-GB")} star-only`; }).catch(() => {});
+      }
+    }
     $("#mBody").insertAdjacentHTML("beforeend", rows.map(r =>
-      `<tr><td>${esc(r.email)}</td><td>${esc(r.first_name)}</td><td>${countryCols ? countrySelect(r) : `<span class="muted small">—</span>`}</td><td class="muted">${fmtDay(r.created_at)}</td><td>${welcomePill(r)}</td>
+      `<tr><td>${esc(r.email)}</td><td>${esc(r.first_name)}</td><td>${countryCols ? countrySelect(r) : `<span class="muted small">—</span>`}</td><td>${typePill(r)}</td><td class="muted">${fmtDay(r.created_at)}</td><td>${welcomePill(r)}</td>
        <td><button class="btn danger small" data-del="${r.id}" data-email="${esc(r.email)}">Delete</button></td></tr>`).join(""));
     mOffset += rows.length;
     $("#mMore").classList.toggle("hidden", rows.length < PAGE);
   }
+  function typePill(r) {
+    if (!r.membership) return "";
+    if (r.membership === "star") return `<span class="pill" title="${r.emails_stopped_at ? "Unsubscribed from emails on " + esc(fmtDay(r.emails_stopped_at)) + ". Star stays on the map." : "On the map. Never emailed."}">${r.emails_stopped_at ? "Star-only (unsubscribed)" : "Star-only"}</span>`;
+    return r.confirmed_at ? `<span class="pill done" title="Confirmed ${esc(fmtDay(r.confirmed_at))}">Member</span>` : `<span class="pill in_progress" title="Has not clicked the confirmation link yet. No emails, not on the map.">Unconfirmed</span>`;
+  }
   function welcomePill(r) {
     const s = r.welcome_status;
     if (s === undefined || s === null) return "";
-    const label = { pending: "queued", sending: "sending", sent: "sent", failed: "failed", off: "off", skipped: "—" }[s] || s;
+    const label = { pending: "queued", sending: "sending", sent: "sent", failed: "failed", off: "off", skipped: "—", awaiting: "awaiting confirmation" }[s] || s;
     const cls = s === "sent" ? "done" : s === "failed" ? "overdue" : s === "pending" || s === "sending" ? "in_progress" : "";
     return s === "skipped" ? `<span class="muted small" title="Joined before welcome emails started">—</span>`
       : `<span class="pill ${cls}" ${r.welcome_error ? `title="${esc(r.welcome_error)}"` : ""}>${label}</span>`;
   }
   loaders.members = () => loadMembers(true).catch(e => {
     // Before welcome.sql is run the welcome columns don't exist yet.
+    // Before star-signup.sql is run there is no membership column.
+    if (/membership|confirmed_at|emails_stopped_at/.test(e.message) && typeCols) { typeCols = false; $("#mType").classList.add("hidden"); return loaders.members(); }
     if (/welcome_/.test(e.message)) { welcomeCols = false; return loaders.members(); }
     // Before country.sql is run the country columns don't exist yet.
     if (/country/.test(e.message) && countryCols) { countryCols = false; return loaders.members(); }
     throw e;
   });
+  $("#mType").addEventListener("change", () => loaders.members().catch(err));
   $("#mBody").addEventListener("change", async e => {
     const s = e.target.closest("[data-ctry]"); if (!s) return;
     const country = s.value || null;
@@ -761,11 +788,11 @@ dialog.codialog::backdrop{background:rgba(10,10,8,.55)}
     try {
       let all = [];
       for (let o = 0; ; o += 1000) {
-        const page = await rest(`members?select=email,first_name,${countryCols ? "country," : ""}created_at,consented_at,consent_text&campaign=eq.${$("#mCampaign").value}&order=created_at.asc&offset=${o}&limit=1000`);
+        const page = await rest(`members?select=email,first_name,${countryCols ? "country," : ""}${typeCols ? "membership,confirmed_at," : ""}created_at,consented_at,consent_text&campaign=eq.${$("#mCampaign").value}&order=created_at.asc&offset=${o}&limit=1000`);
         all = all.concat(page); if (page.length < 1000) break;
       }
       const cell = v => `"${String(v ?? "").replace(/"/g, '""')}"`;
-      const csv = ["email,first_name,country,joined,consented_at,consent_text", ...all.map(r => [r.email, r.first_name, r.country, r.created_at, r.consented_at, r.consent_text].map(cell).join(","))].join("\n");
+      const csv = ["email,first_name,country,type,confirmed_at,joined,consented_at,consent_text", ...all.map(r => [r.email, r.first_name, r.country, r.membership ? (r.membership === "star" ? "star-only" : r.confirmed_at ? "member" : "unconfirmed") : "", r.confirmed_at, r.created_at, r.consented_at, r.consent_text].map(cell).join(","))].join("\n");
       const a = document.createElement("a");
       a.href = URL.createObjectURL(new Blob([csv], { type: "text/csv" }));
       a.download = `${$("#mCampaign").value}-members-${new Date().toISOString().slice(0, 10)}.csv`;
