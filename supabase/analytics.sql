@@ -99,6 +99,39 @@ create index if not exists analytics_events_view_idx on public.analytics_events 
 alter table public.analytics_events enable row level security;
 revoke all on table public.analytics_events from anon, authenticated, public;
 
+-- ── Unsubscribes (anonymous count: which site and when, never who) ─────────────────
+-- A row is added by leave_campaign() below, only when a membership was really deleted.
+-- It catches both the unsubscribe page and the one-click link mail apps use.
+create table if not exists public.analytics_unsubscribes (
+  id          bigint generated always as identity primary key,
+  site        text not null,
+  created_at  timestamptz not null default now()
+);
+create index if not exists analytics_unsubscribes_created_idx on public.analytics_unsubscribes (created_at);
+alter table public.analytics_unsubscribes enable row level security;
+revoke all on table public.analytics_unsubscribes from anon, authenticated, public;
+
+-- Same as in schema.sql, plus the anonymous count. Safe to run again.
+create or replace function public.leave_campaign(p_token uuid)
+returns boolean
+language plpgsql
+security definer
+set search_path = ''
+as $$
+declare v_campaign text; n int;
+begin
+  delete from public.members where unsubscribe_token = p_token returning campaign into v_campaign;
+  get diagnostics n = row_count;
+  if n > 0 then
+    insert into public.analytics_unsubscribes (site)
+    values (coalesce((select c.site from public.campaigns c where c.slug = v_campaign), v_campaign));
+  end if;
+  return n > 0;
+end;
+$$;
+revoke all on function public.leave_campaign(uuid) from public;
+grant execute on function public.leave_campaign(uuid) to anon, authenticated;
+
 -- ── Helpers ────────────────────────────────────────────────────────────────────────
 create or replace function public._analytics_clean(t text, n int)
 returns text language sql immutable set search_path = '' as $$
@@ -383,6 +416,11 @@ begin
         'events', coalesce(sum(events), 0)
       ) from _s),
 
+    'unsubscribes', (select count(*) from public.analytics_unsubscribes u
+                      where u.created_at >= p_from and u.created_at < p_to and (p_site is null or u.site = p_site)),
+    'unsubscribes_previous', (select count(*) from public.analytics_unsubscribes u
+                      where u.created_at >= p_from - span and u.created_at < p_from and (p_site is null or u.site = p_site)),
+
     'page_totals', (select jsonb_build_object(
         'avg_page_seconds', round(coalesce(avg(seconds) filter (where seconds > 0), 0)),
         'avg_scroll', round(coalesce(avg(scroll) filter (where scroll > 0), 0))
@@ -402,7 +440,7 @@ begin
               where coalesce(lv.last_seen, lv.created_at) > now() - interval '5 minutes'
                 and (p_site is null or lv.site = p_site)),
 
-    'series', (select coalesce(jsonb_agg(jsonb_build_object('t', b.t, 'visitors', coalesce(d.visitors, 0), 'visits', coalesce(d.visits, 0), 'views', coalesce(d.views, 0), 'conversions', coalesce(c.n, 0)) order by b.t), '[]'::jsonb)
+    'series', (select coalesce(jsonb_agg(jsonb_build_object('t', b.t, 'visitors', coalesce(d.visitors, 0), 'visits', coalesce(d.visits, 0), 'views', coalesce(d.views, 0), 'conversions', coalesce(c.n, 0), 'unsubscribes', coalesce(u.n, 0)) order by b.t), '[]'::jsonb)
       from generate_series(
              date_trunc(case when hourly then 'hour' else 'day' end, p_from at time zone tz),
              date_trunc(case when hourly then 'hour' else 'day' end, (p_to - interval '1 second') at time zone tz),
@@ -411,7 +449,10 @@ begin
                         count(distinct visitor) as visitors, count(distinct session) as visits, count(*) as views
                    from _v group by 1) d on d.t = b.t
       left join (select date_trunc(case when hourly then 'hour' else 'day' end, created_at at time zone tz) as t, count(distinct session) as n
-                   from _e where goal group by 1) c on c.t = b.t),
+                   from _e where goal group by 1) c on c.t = b.t
+      left join (select date_trunc(case when hourly then 'hour' else 'day' end, created_at at time zone tz) as t, count(*) as n
+                   from public.analytics_unsubscribes
+                  where created_at >= p_from and created_at < p_to and (p_site is null or site = p_site) group by 1) u on u.t = b.t),
 
     'sites', (select coalesce(jsonb_agg(r order by r.sort), '[]'::jsonb) from (
         select st.host, st.name, st.sort,
