@@ -175,6 +175,8 @@ revoke all on function public.invite_count(text) from public;
 grant execute on function public.invite_count(text) to anon, authenticated;
 
 -- Remove one campaign membership using the token from its unsubscribe link.
+-- NOTE: analytics.sql redefines this function to also count the unsubscribe anonymously.
+-- If you re-run this file, run analytics.sql again afterwards.
 -- Returns true if a row was deleted.
 create or replace function public.leave_campaign(p_token uuid)
 returns boolean
