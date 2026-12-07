@@ -4,7 +4,13 @@
 //   POST { action: "test",      campaign, subject, preheader, body }            → sends to you only
 //   POST { action: "broadcast", campaign, subject, preheader, body,
 //          client_key, confirm_count }                                         → { send_id }
-//   POST { action: "reply",     inbound_id, body }                              → replies to an inbound email
+//   POST { action: "reply",     inbound_id, body }                              → replies to an inbound email (branded, one-to-one)
+//   POST { action: "reply_preview", inbound_id, body }                          → { html } what that reply will look like (sends nothing)
+//   POST { action: "outreach_preview", campaign, from, to, subject, body }      → { html } (sends nothing)
+//   POST { action: "outreach_send",    campaign, from, to, subject, body, client_key } → sends one new one-to-one email
+//        from outreach@ (or hello@ / privacy@). Same layout and writing syntax as the newsletters, but no unsubscribe
+//        footer, a light "Dylan, Federalise Europe" signature, and always on Resend. Replies and outreach share the cap
+//        ONE_TO_ONE_CAP (default 40 per rolling 24 hours) so they can't use up Resend's free 100 a day.
 //   POST { action: "welcome_retry", campaign }                                  → re-sends failed welcomes
 //   POST { action: "approval_preview", helper_id }                              → { html, to, subject } (sends nothing)
 //   POST { action: "approve_email",    helper_id, resend? }                     → approves the helper and emails them once
@@ -168,7 +174,11 @@ function renderText(md: string) {
 const UNSUB = "%%UNSUBSCRIBE_URL%%";
 const NAME_RE = /\{\{\s*first_name\s*(?:\|([^}]*))?\}\}/g;
 
-function renderEmail(campaign: string, subject: string, preheader: string, body: string, reason = "") {
+// personal: a one-to-one message (replies and outreach). Same header, colours and writing syntax, but no tagline,
+// no unsubscribe link, and the original message quoted underneath instead of a newsletter footer.
+type Personal = { quote?: { who: string; when: string; text: string } };
+
+function renderEmail(campaign: string, subject: string, preheader: string, body: string, reason = "", personal?: Personal) {
   const b = BRANDS[campaign];
   if (!b) throw new HttpError(400, "Unknown campaign");
   const html = `<!doctype html>
@@ -186,15 +196,24 @@ function renderEmail(campaign: string, subject: string, preheader: string, body:
 <tr><td style="height:5px;background:${b.accent};font-size:0;line-height:0">&nbsp;</td></tr>
 <tr><td style="background:${b.card};padding:34px 28px 18px;border-radius:0 0 6px 6px">
 ${renderBody(body, b)}
-<p style="margin:26px 0 6px;font-family:${b.headFont};font-size:14px;font-weight:700;letter-spacing:.06em;text-transform:uppercase;color:${b.muted}">${esc(b.signoff)}</p>
+${personal
+  ? (personal.quote && personal.quote.text.trim()
+    ? `<div style="margin:26px 0 12px;padding:2px 0 2px 14px;border-left:3px solid ${b.rule};font-family:Arial,sans-serif;font-size:13px;line-height:1.55;color:${b.muted}">On ${esc(personal.quote.when)}, ${esc(personal.quote.who)} wrote:<br><br>${esc(personal.quote.text.trim().slice(0, 6000)).replace(/\n/g, "<br>")}</div>`
+    : "")
+  : `<p style="margin:26px 0 6px;font-family:${b.headFont};font-size:14px;font-weight:700;letter-spacing:.06em;text-transform:uppercase;color:${b.muted}">${esc(b.signoff)}</p>`}
 </td></tr>
 <tr><td style="padding:22px 28px;font-family:Arial,sans-serif;font-size:12px;line-height:1.6;color:${campaign === "federalise-europe" ? "#aab6d6" : b.muted};text-align:center">
-${reason
+${personal
+  ? `${esc(b.name)} · <a href="https://${b.site}" style="color:inherit">${b.site}</a><br>You're getting this because you're in touch with us by email. It's a personal message, not a newsletter: just reply to it.`
+  : reason
   ? `${esc(reason)}<br><a href="https://${b.site}/privacy.html" style="color:inherit">Privacy policy</a> · <a href="mailto:${b.privacy}" style="color:inherit">${b.privacy}</a>`
   : `You're getting this because you joined ${esc(b.name)} at <a href="https://${b.site}" style="color:inherit">${b.site}</a>.<br>
 <a href="${UNSUB}" style="color:inherit;text-decoration:underline">Unsubscribe and delete my details</a> · <a href="https://${b.site}/privacy.html" style="color:inherit">Privacy policy</a> · <a href="mailto:${b.privacy}" style="color:inherit">${b.privacy}</a>`}
 </td></tr></table></td></tr></table></body></html>`;
-  const text = `${renderText(body)}\n\n${b.signoff}\n\n—\n${reason
+  const text = personal
+    ? `${renderText(body)}${personal.quote && personal.quote.text.trim()
+      ? `\n\nOn ${personal.quote.when}, ${personal.quote.who} wrote:\n${personal.quote.text.trim().slice(0, 6000).split("\n").map((l) => "> " + l).join("\n")}` : ""}\n\n—\n${b.name} · ${b.site}`
+    : `${renderText(body)}\n\n${b.signoff}\n\n—\n${reason
     ? `${reason}\nPrivacy: https://${b.site}/privacy.html · ${b.privacy}`
     : `You're getting this because you joined ${b.name} at ${b.site}.\nUnsubscribe and delete your details: ${UNSUB}\nPrivacy: https://${b.site}/privacy.html`}`;
   return { html, text, brand: b };
@@ -348,6 +367,9 @@ Deno.serve(async (req) => {
 
     const admin = await requireAdmin(req);
     if (action === "reply") return await reply(p, admin);
+    if (action === "reply_preview") return await replyPreview(p);
+    if (action === "outreach_preview") return await outreachPreview(p);
+    if (action === "outreach_send") return await outreachSend(p, admin);
     if (action === "welcome_retry") return await welcomeRetry(p);
     if (action === "approval_preview") return await approvalPreview(p);
     if (action === "approve_email") return await approveAndEmail(p, admin);
@@ -425,29 +447,124 @@ Deno.serve(async (req) => {
   }
 });
 
-// Reply to an inbound email from the address it was sent to (e.g. privacy@federalise.eu).
-async function reply(p: Record<string, unknown>, admin: { id: string }) {
+// ── One-to-one emails: replies in the Inbox and new outreach emails ────────────────────
+// Branded like the newsletters (header, colours, [button: …], # headings, **bold**, {{first_name|friend}}), but written to
+// look like a personal message: light signature, no unsubscribe footer, the original quoted underneath. Always Resend.
+const ONE_TO_ONE_FROM = ["outreach", "hello", "privacy"];
+
+function signedBody(body: string, b: Brand) {
+  const t = body.trim();
+  const last = t.split("\n").filter((l) => l.trim()).pop() || "";
+  // Already signed (the last line mentions the campaign name)? Leave it alone.
+  return last.toLowerCase().includes(b.name.toLowerCase()) ? t : `${t}\n\nDylan, ${b.name}`;
+}
+const firstNameOf = (header: string) => {
+  const n = (header.match(/^"?([^"<]+?)"?\s*</)?.[1] || "").trim().split(/\s+/)[0];
+  return /^[\p{L}'’-]{2,30}$/u.test(n) ? n : null;
+};
+const personalText = (s: string, first: string | null, html: boolean) => personalise(s, first, "", html);
+
+async function oneToOneCapLeft() {
+  const cap = Math.max(1, Number(Deno.env.get("ONE_TO_ONE_CAP")) || 40);
+  const since = new Date(Date.now() - 24 * 3600 * 1000).toISOString();
+  const [a, b] = await Promise.all([
+    db(`inbound_replies?sent_at=gte.${since}&select=id&limit=1000`),
+    db(`outreach_emails?status=in.(sending,sent)&created_at=gte.${since}&select=id&limit=1000`),
+  ]);
+  return { cap, used: a.length + b.length };
+}
+
+async function loadInbound(p: Record<string, unknown>) {
   const id = String(p.inbound_id || "");
-  const body = String(p.body || "").trim();
-  if (!/^[0-9a-f-]{36}$/i.test(id) || !body) throw new HttpError(400, "Write a reply first.");
+  if (!/^[0-9a-f-]{36}$/i.test(id)) throw new HttpError(400, "Bad message id");
   const [m] = await db(`inbound_emails?id=eq.${id}&select=*`);
   if (!m) throw new HttpError(404, "Message not found");
+  return m;
+}
+
+function buildReply(m: Record<string, any>, rawBody: string) {
   const b = BRANDS[m.campaign] || BRANDS["end-marginal-pricing"];
-  const fromAddr = m.to_address;
-  const label = fromAddr.startsWith("privacy@") ? `${b.name} Privacy` : b.name;
-  const quoted = (m.text_body || "").split("\n").map((l: string) => "> " + l).join("\n");
+  const subject = /^re:/i.test(m.subject || "") ? m.subject : `Re: ${m.subject || ""}`.trim();
+  const first = firstNameOf(m.from_header || "");
+  const body = personalText(signedBody(rawBody, b), first, false);
   const sentAt = new Date(m.received_at).toUTCString();
-  const html = `<div style="font-family:Arial,sans-serif;font-size:15px;line-height:1.6;color:#111">${esc(body).replace(/\n/g, "<br>")}` +
-    `<br><br><div style="color:#666;border-left:3px solid #ddd;padding-left:12px">On ${esc(sentAt)}, ${esc(m.from_header || m.from_address)} wrote:<br>${esc(m.text_body || "").replace(/\n/g, "<br>")}</div></div>`;
+  const quote = { who: m.from_header || m.from_address, when: sentAt, text: m.text_body || "" };
+  const { html, text } = renderEmail(m.campaign in BRANDS ? m.campaign : "end-marginal-pricing", subject, "", body, "", { quote });
+  const label = String(m.to_address).startsWith("privacy@") ? `${b.name} Privacy` : b.name;
+  return { html, text, subject, from: `${label} <${m.to_address}>` };
+}
+
+async function replyPreview(p: Record<string, unknown>) {
+  const m = await loadInbound(p);
+  const body = String(p.body || "").trim() || "Hello,\n\n(Your reply appears here.)";
+  return json({ html: buildReply(m, body).html });
+}
+
+// Reply to an inbound email from the address it was sent to (e.g. outreach@federalise.eu or privacy@federalise.eu).
+async function reply(p: Record<string, unknown>, admin: { id: string }) {
+  const body = String(p.body || "").trim();
+  if (!body) throw new HttpError(400, "Write a reply first.");
+  const m = await loadInbound(p);
+  const { cap, used } = await oneToOneCapLeft();
+  if (used >= cap) throw new HttpError(429, `You've reached today's limit of ${cap} one-to-one emails (this keeps Resend's free 100 a day safe for welcome emails). Try again later.`);
+  const r = buildReply(m, body);
   await resend("/emails", {
-    from: `${label} <${fromAddr}>`, to: [m.reply_to || m.from_address],
-    subject: /^re:/i.test(m.subject || "") ? m.subject : `Re: ${m.subject || ""}`.trim(),
-    text: `${body}\n\nOn ${sentAt}, ${m.from_header || m.from_address} wrote:\n${quoted}`, html,
+    from: r.from, to: [m.reply_to || m.from_address], subject: r.subject, text: r.text, html: r.html,
     headers: m.message_id ? { "In-Reply-To": m.message_id, References: m.message_id } : undefined,
   });
-  await db("inbound_replies", { method: "POST", body: JSON.stringify({ inbound_id: id, body, sent_by: admin.id }) });
-  if (m.status === "new") await db(`inbound_emails?id=eq.${id}`, { method: "PATCH", body: JSON.stringify({ status: "in_progress" }) });
+  await db("inbound_replies", { method: "POST", body: JSON.stringify({ inbound_id: m.id, body, sent_by: admin.id }) });
+  if (m.status === "new") await db(`inbound_emails?id=eq.${m.id}`, { method: "PATCH", body: JSON.stringify({ status: "in_progress" }) });
   return json({ ok: true });
+}
+
+function buildOutreach(p: Record<string, unknown>) {
+  const campaign = String(p.campaign || "");
+  const b = BRANDS[campaign];
+  if (!b) throw new HttpError(400, "Unknown campaign");
+  const fromKey = String(p.from || "outreach");
+  if (!ONE_TO_ONE_FROM.includes(fromKey)) throw new HttpError(400, "Unknown sender address.");
+  const fromAddr = `${fromKey}@${b.site}`;
+  const to = String(p.to || "").trim().toLowerCase();
+  const subject = String(p.subject || "").trim();
+  const rawBody = String(p.body || "").trim();
+  const toName = String(p.to_name || "").trim().split(/\s+/)[0] || null;
+  const body = personalText(signedBody(rawBody || "Hello,\n\n(Your message appears here.)", b), toName, false);
+  const { html, text } = renderEmail(campaign, subject || "(no subject)", "", body, "", {});
+  return { b, campaign, fromKey, fromAddr, to, subject, rawBody, html, text,
+    from: `${fromKey === "privacy" ? b.name + " Privacy" : "Dylan at " + b.name} <${fromAddr}>` };
+}
+
+async function outreachPreview(p: Record<string, unknown>) {
+  return json({ html: buildOutreach(p).html });
+}
+
+async function outreachSend(p: Record<string, unknown>, admin: { id: string }) {
+  const o = buildOutreach(p);
+  const clientKey = String(p.client_key || "");
+  if (!/^[0-9a-f-]{36}$/i.test(clientKey)) throw new HttpError(400, "Missing client_key");
+  if (!/^[^\s@<>,;]+@[^\s@<>,;]+\.[^\s@<>,;]+$/.test(o.to)) throw new HttpError(400, "That doesn't look like an email address.");
+  if (!o.subject || !o.rawBody) throw new HttpError(400, "Add a subject and a message first.");
+  const { cap, used } = await oneToOneCapLeft();
+  if (used >= cap) throw new HttpError(429, `You've reached today's limit of ${cap} one-to-one emails (this keeps Resend's free 100 a day safe for welcome emails). Try again later.`);
+  // Claim first: the unique client_key means a double click or retry can't send twice.
+  let row;
+  try {
+    [row] = await db("outreach_emails", { method: "POST", prefer: "return=representation", body: JSON.stringify({
+      client_key: clientKey, campaign: o.campaign, from_address: o.fromAddr, to_address: o.to, subject: o.subject, body: o.rawBody, sent_by: admin.id,
+    }) });
+  } catch (e) {
+    if (String(e).includes("23505")) throw new HttpError(409, "This email was already sent.");
+    throw e;
+  }
+  try {
+    await resend("/emails", { from: o.from, reply_to: o.fromAddr, to: [o.to], subject: o.subject, html: o.html, text: o.text }, `outreach-${row.id}`);
+    await db(`outreach_emails?id=eq.${row.id}`, { method: "PATCH", body: JSON.stringify({ status: "sent" }) });
+    return json({ ok: true, to: o.to });
+  } catch (e) {
+    console.error(e);
+    await db(`outreach_emails?id=eq.${row.id}`, { method: "PATCH", body: JSON.stringify({ status: "failed", error: String(e).slice(0, 300) }) }).catch(() => {});
+    throw new HttpError(502, "The email couldn't be sent: " + String(e).slice(0, 160));
+  }
 }
 
 // ── Welcome email (one per new member) ─────────────────────────────────────────────
