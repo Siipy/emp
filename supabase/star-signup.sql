@@ -114,11 +114,14 @@ revoke all on function public.queue_welcome_email() from public, anon, authentic
 -- ── join_campaign: now with p_membership ─────────────────────────────────────────────
 drop function if exists public.join_campaign(text, text, text, text, text, text, text, text);
 drop function if exists public.join_campaign(text, text, text, text, text, text, text, text, text);
+-- The notice plus the chosen option's wording is stored with every sign-up; allow for long translations.
+alter table public.members drop constraint if exists consent_length;
+alter table public.members add  constraint consent_length check (char_length(consent_text) <= 1500);
 create or replace function public.join_campaign(p_campaign text, p_email text, p_first_name text, p_consent_text text,
                                                 p_invite_code text default null, p_invited_by text default null,
                                                 p_region text default null, p_country text default null,
                                                 p_membership text default 'member')
-returns void
+returns text
 language plpgsql
 security definer
 set search_path = ''
@@ -176,6 +179,7 @@ begin
     values (by_, encode(extensions.digest(em || ':' || by_, 'sha256'), 'hex'))
     on conflict do nothing;
   end if;
+  return case when doi and kind = 'member' then 'confirm' else 'ok' end;   -- 'confirm': a confirmation email was sent
 end;
 $$;
 revoke all on function public.join_campaign(text, text, text, text, text, text, text, text, text) from public;
