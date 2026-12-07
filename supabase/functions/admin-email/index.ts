@@ -19,7 +19,11 @@
 //   POST { action: "welcome", member_id } with header x-welcome-key   → sends one welcome email
 // The key is a random value only the database and this function can read.
 //
-// Secrets (Dashboard → Edge Functions → Secrets): RESEND_API_KEY
+// Newsletters (test + broadcast) for Federalise Europe, sent from news@news.federalise.eu, go through Brevo when the
+// BREVO_API_KEY secret is set; everything else (welcome, approval, replies, notices, End Marginal Pricing) stays on Resend.
+// Without BREVO_API_KEY, everything keeps using Resend exactly as before.
+//
+// Secrets (Dashboard → Edge Functions → Secrets): RESEND_API_KEY, BREVO_API_KEY (optional: BREVO_DAILY_CAP, default 300)
 // Single file on purpose, so it can be pasted into the Supabase dashboard editor.
 
 declare const EdgeRuntime: { waitUntil(p: Promise<unknown>): void } | undefined;
@@ -226,8 +230,40 @@ async function resend(path: string, payload: unknown, idempotencyKey?: string) {
   }
 }
 
+// ── Brevo (newsletters for Federalise Europe) ─────────────────────────────────────
+const BREVO_SENDER = { name: "Federalise Europe", email: "news@news.federalise.eu" };
+const BREVO_CAMPAIGNS = ["federalise-europe"];
+const brevoKey = () => Deno.env.get("BREVO_API_KEY") || "";
+const brevoCap = () => Math.max(1, Number(Deno.env.get("BREVO_DAILY_CAP")) || 300);
+// Newsletters from news@ for these campaigns use Brevo, if its key is set.
+const viaBrevo = (campaign: string, sender: unknown) =>
+  !!brevoKey() && BREVO_CAMPAIGNS.includes(campaign) && String(sender || "news") === "news";
+
+async function brevo(payload: Record<string, unknown>) {
+  const key = brevoKey();
+  if (!key) throw new HttpError(500, "BREVO_API_KEY secret is not set");
+  for (let attempt = 0; attempt < 4; attempt++) {
+    const r = await fetch("https://api.brevo.com/v3/smtp/email", {
+      method: "POST",
+      headers: { "api-key": key, "Content-Type": "application/json", Accept: "application/json" },
+      body: JSON.stringify(payload),
+    });
+    const t = await r.text();
+    if (r.ok) return t ? JSON.parse(t) : null;
+    if ((r.status === 429 || r.status >= 500) && attempt < 3) { await sleep(1500 * (attempt + 1)); continue; }
+    throw new Error(`Brevo ${r.status}: ${t.slice(0, 300)}`);
+  }
+}
+
+// How many Brevo emails this site has sent in the last 24 hours (tests and newsletters), to respect the free daily cap.
+async function brevoUsed(): Promise<number> {
+  const since = new Date(Date.now() - 24 * 3600 * 1000).toISOString();
+  const rows = await db(`email_sends?select=recipients,sent,status&campaign=in.(${BREVO_CAMPAIGNS.join(",")})&created_at=gte.${since}&limit=1000`);
+  return rows.reduce((n: number, r: { recipients: number; sent: number; status: string }) => n + (r.status === "sending" ? r.recipients : r.sent), 0);
+}
+
 // ── Broadcast (runs in the background after the request returns) ───────────────────
-async function runBroadcast(sendId: string, campaign: string, subject: string, html: string, text: string, brand: Brand, from: string) {
+async function runBroadcast(sendId: string, campaign: string, subject: string, html: string, text: string, brand: Brand, from: string, useBrevo = false) {
   let sent = 0, failed = 0, lastError: string | null = null;
   try {
     const members: { email: string; first_name: string | null; unsubscribe_token: string }[] = [];
@@ -236,21 +272,41 @@ async function runBroadcast(sendId: string, campaign: string, subject: string, h
       members.push(...page);
       if (page.length < 1000) break;
     }
-    for (let i = 0; i < members.length; i += 100) {
-      const chunk = members.slice(i, i + 100);
-      const batch = chunk.map((m) => {
-        const u = unsubLinks(campaign, m.unsubscribe_token);
-        return {
-          from, reply_to: brand.replyTo, to: [m.email], subject,
-          html: personalise(html, m.first_name, u.page, true),
-          text: personalise(text, m.first_name, u.page, false),
-          headers: u.headers,
-        };
-      });
-      try { await resend("/emails/batch", batch, `${sendId}-${i}`); sent += chunk.length; }
-      catch (e) { failed += chunk.length; lastError = String(e); }
-      await db(`email_sends?id=eq.${sendId}`, { method: "PATCH", body: JSON.stringify({ sent, failed, error: lastError }) });
-      await sleep(600); // stay under Resend's request rate limit
+    if (useBrevo) {
+      // One request per person (so each gets their own unsubscribe link), a few at a time.
+      for (let i = 0; i < members.length; i += 5) {
+        const chunk = members.slice(i, i + 5);
+        await Promise.all(chunk.map(async (m) => {
+          const u = unsubLinks(campaign, m.unsubscribe_token);
+          try {
+            await brevo({
+              sender: BREVO_SENDER, replyTo: { email: brand.replyTo }, to: [{ email: m.email }], subject,
+              htmlContent: personalise(html, m.first_name, u.page, true),
+              textContent: personalise(text, m.first_name, u.page, false),
+              headers: u.headers,
+            });
+            sent++;
+          } catch (e) { failed++; lastError = String(e); }
+        }));
+        if (i % 50 === 0) await db(`email_sends?id=eq.${sendId}`, { method: "PATCH", body: JSON.stringify({ sent, failed, error: lastError }) });
+      }
+    } else {
+      for (let i = 0; i < members.length; i += 100) {
+        const chunk = members.slice(i, i + 100);
+        const batch = chunk.map((m) => {
+          const u = unsubLinks(campaign, m.unsubscribe_token);
+          return {
+            from, reply_to: brand.replyTo, to: [m.email], subject,
+            html: personalise(html, m.first_name, u.page, true),
+            text: personalise(text, m.first_name, u.page, false),
+            headers: u.headers,
+          };
+        });
+        try { await resend("/emails/batch", batch, `${sendId}-${i}`); sent += chunk.length; }
+        catch (e) { failed += chunk.length; lastError = String(e); }
+        await db(`email_sends?id=eq.${sendId}`, { method: "PATCH", body: JSON.stringify({ sent, failed, error: lastError }) });
+        await sleep(600); // stay under Resend's request rate limit
+      }
     }
     await db(`email_sends?id=eq.${sendId}`, { method: "PATCH", body: JSON.stringify({
       status: failed && !sent ? "failed" : "done", sent, failed, error: lastError, finished_at: new Date().toISOString(),
@@ -293,10 +349,19 @@ Deno.serve(async (req) => {
 
     if (action === "test") {
       const fake = `https://${brand.site}/unsubscribe.html?t=00000000-0000-0000-0000-000000000000`;
-      await resend("/emails", {
-        from, reply_to: brand.replyTo, to: [admin.email], subject: `[TEST] ${personalise(subject, null, fake, false)}`,
-        html: personalise(html, null, fake, true), text: personalise(text, null, fake, false),
-      });
+      const testSubject = `[TEST] ${personalise(subject, null, fake, false)}`;
+      if (viaBrevo(campaign, p.sender)) {
+        if (await brevoUsed() >= brevoCap()) throw new HttpError(429, `Brevo's daily limit of ${brevoCap()} emails has been reached. Try again tomorrow.`);
+        await brevo({
+          sender: BREVO_SENDER, replyTo: { email: brand.replyTo }, to: [{ email: admin.email }], subject: testSubject,
+          htmlContent: personalise(html, null, fake, true), textContent: personalise(text, null, fake, false),
+        });
+      } else {
+        await resend("/emails", {
+          from, reply_to: brand.replyTo, to: [admin.email], subject: testSubject,
+          html: personalise(html, null, fake, true), text: personalise(text, null, fake, false),
+        });
+      }
       await db("email_sends", { method: "POST", body: JSON.stringify({
         campaign, kind: "test", subject, preheader, body, recipients: 1, sent: 1, status: "done",
         created_by: admin.id, finished_at: new Date().toISOString(),
@@ -315,6 +380,11 @@ Deno.serve(async (req) => {
       const total = Number((countRes.headers.get("content-range") || "*/0").split("/")[1]);
       if (Number(p.confirm_count) !== total) throw new HttpError(409, `The list now has ${total} members. Check and confirm again.`);
       if (!total) throw new HttpError(400, "This list has no members yet.");
+      const useBrevo = viaBrevo(campaign, p.sender);
+      if (useBrevo) {
+        const left = brevoCap() - await brevoUsed();
+        if (total > left) throw new HttpError(409, `This list has ${total} members but only ${Math.max(0, left)} emails are left today on Brevo's free plan (limit ${brevoCap()} a day). Nothing was sent. Try again tomorrow, or upgrade Brevo.`);
+      }
       let row;
       try {
         [row] = await db("email_sends", { method: "POST", prefer: "return=representation", body: JSON.stringify({
@@ -324,7 +394,7 @@ Deno.serve(async (req) => {
         if (String(e).includes("23505")) throw new HttpError(409, "This email was already sent.");
         throw e;
       }
-      const job = runBroadcast(row.id, campaign, subject, html, text, brand, from);
+      const job = runBroadcast(row.id, campaign, subject, html, text, brand, from, useBrevo);
       if (typeof EdgeRuntime !== "undefined") EdgeRuntime.waitUntil(job); else await job;
       return json({ send_id: row.id, recipients: total });
     }
