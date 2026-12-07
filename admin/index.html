@@ -259,7 +259,7 @@ dialog.codialog::backdrop{background:rgba(10,10,8,.55)}
     <div class="card">
       <div class="row" style="margin-bottom:16px">
         <select id="mCampaign" style="width:auto"></select>
-        <select id="mType" style="width:auto"><option value="">Everyone</option><option value="member">Members (confirmed)</option><option value="unconfirmed">Unconfirmed members</option><option value="star">Star-only</option></select>
+        <select id="mType" style="width:auto"><option value="">Everyone</option><option value="member">Members (confirmed)</option><option value="unconfirmed" id="mTypeUnconf" hidden>Unconfirmed members</option><option value="star">Star-only</option></select>
         <input id="mSearch" type="search" placeholder="Search email or name" style="flex:1;min-width:180px">
         <button class="btn" id="mExport">Download CSV</button>
       </div>
@@ -696,7 +696,7 @@ dialog.codialog::backdrop{background:rgba(10,10,8,.55)}
         [all, w, m] = await Promise.all([count("members", b), count("members", `${b}&created_at=gte.${d7}`), count("members", `${b}&created_at=gte.${d30}`)]);
       }
       return `<div class="card statcard" style="--c:${c.color}"><h3><span class="camp-dot" style="background:${c.color}"></span>${esc(c.name)}</h3>
-        <div class="stat">${all.toLocaleString("en-GB")}</div><p class="stat-label">Members${split ? " (confirmed, get emails)" : ""}</p>${split ? `<p class="muted small" style="margin:4px 0 0"><b>${split.st.toLocaleString("en-GB")}</b> star-only (map, no email) · <b>${split.un.toLocaleString("en-GB")}</b> unconfirmed</p>` : ""}
+        <div class="stat">${all.toLocaleString("en-GB")}</div><p class="stat-label">Members${split ? " (confirmed, get emails)" : ""}</p>${split ? `<p class="muted small" style="margin:4px 0 0"><b>${split.st.toLocaleString("en-GB")}</b> star-only (map, no email) · ${split.un ? ` · <b>${split.un.toLocaleString("en-GB")}</b> unconfirmed` : ""}</p>` : ""}
         <div class="deltas"><span class="delta"><b>+${w.toLocaleString("en-GB")}</b> this week</span><span class="delta"><b>+${m.toLocaleString("en-GB")}</b> in 30 days</span></div></div>`;
     }));
     $("#overviewCards").innerHTML = cards.join("");
@@ -734,7 +734,11 @@ dialog.codialog::backdrop{background:rgba(10,10,8,.55)}
       if (typeCols) {
         const base = `campaign=eq.${$("#mCampaign").value}`;
         Promise.all([count("members", `${base}&${T_MEMBER}`), count("members", `${base}&${T_UNCONF}`), count("members", `${base}&${T_STAR}`)])
-          .then(([m, u, st]) => { $("#mCount").textContent += ` · ${m.toLocaleString("en-GB")} members · ${u.toLocaleString("en-GB")} unconfirmed · ${st.toLocaleString("en-GB")} star-only`; }).catch(() => {});
+          .then(([m, u, st]) => {
+            // "Unconfirmed" only exists while email confirmation is on and someone is waiting; otherwise keep the admin tidy.
+            $("#mCount").textContent += ` · ${m.toLocaleString("en-GB")} members${u ? ` · ${u.toLocaleString("en-GB")} unconfirmed` : ""} · ${st.toLocaleString("en-GB")} star-only`;
+            $("#mTypeUnconf").hidden = !u && $("#mType").value !== "unconfirmed";
+          }).catch(() => {});
       }
     }
     $("#mBody").insertAdjacentHTML("beforeend", rows.map(r =>
