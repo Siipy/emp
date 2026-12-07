@@ -437,7 +437,7 @@ main>.card,main .grid>.card{animation:rise .35s cubic-bezier(.2,.7,.1,1) both}
     const d = Math.round((c - p) / p * 100);
     return (d > 0 ? "▲ " : d < 0 ? "▼ " : "") + Math.abs(d) + "% vs previous period";
   }
-  const METRICS = { visitors: "Unique visitors", visits: "Visits", views: "Page views", conversions: "Conversions" };
+  const METRICS = { visitors: "Unique visitors", visits: "Visits", views: "Page views", conversions: "Conversions", unsubscribes: "Unsubscribes" };
 
   function render() {
     const T = data.totals, P = data.previous || {}, PT = data.page_totals || {};
@@ -452,6 +452,7 @@ main>.card,main .grid>.card{animation:rise .35s cubic-bezier(.2,.7,.1,1) both}
       { k: "Avg scroll depth", v: pct(PT.avg_scroll) },
       { k: "Bounce rate", v: pct(T.bounce_rate), d: "left after one page, no action" },
       { k: "Conversions", v: num(T.conversions), d: pct(T.conversion_rate) + " of visits", m: "conversions" },
+      { k: "Unsubscribes", v: num(data.unsubscribes), d: delta(data.unsubscribes, data.unsubscribes_previous) || "people who left the mailing list", m: "unsubscribes" },
     ];
     $("#kpis").innerHTML = tiles.map(t => t.m
       ? `<button class="kpi pick" data-m="${t.m}" aria-pressed="${state.metric === t.m}"><div class="k">${t.k}</div><div class="v">${t.v}</div><div class="d">${esc(t.d || "")}</div></button>`
