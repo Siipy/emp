@@ -293,3 +293,5 @@ begin
   get diagnostics n = row_count; return n;
 end $$;
 revoke all on function public.purge_unconfirmed() from public, anon, authenticated;
+
+select cron.schedule('purge-unconfirmed', '17 3 * * *', $job$ select public.purge_unconfirmed(); $job$);
