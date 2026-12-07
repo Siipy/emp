@@ -224,6 +224,7 @@ dialog.codialog::backdrop{background:rgba(10,10,8,.55)}
     <button data-tab="contributions">Contributions<span class="badge hidden" id="coBadge"></span></button>
     <button data-tab="compose">Write email</button>
     <button data-tab="welcome">Welcome email</button>
+    <button data-tab="series">Follow-ups</button>
     <button data-tab="sent">Sent</button>
     <button data-tab="inbox">Inbox<span class="badge hidden" id="inboxBadge"></span></button>
     <a class="navlink" href="analytics.html">Analytics ↗</a>
@@ -376,6 +377,37 @@ dialog.codialog::backdrop{background:rgba(10,10,8,.55)}
       <div class="card">
         <div class="row" style="justify-content:space-between;margin-bottom:8px"><h3 style="margin:0">Preview</h3><span class="muted small" id="wPvState"></span></div>
         <iframe class="preview" id="wPreview" title="Welcome email preview" sandbox=""></iframe>
+      </div>
+    </div>
+  </section>
+
+  <!-- Follow-ups (welcome series) -->
+  <section data-view="series" class="hidden">
+    <div class="pagehead"><h2>Follow-up emails</h2></div>
+    <div class="compose">
+      <div class="card">
+        <div class="help">Sent automatically after the welcome email, a few at a time. Anyone who unsubscribes stops getting them. A follow-up waits if a newsletter has just gone out, so people don't get too much.</div>
+        <div class="field"><label for="fCampaign">Campaign</label><select id="fCampaign"></select></div>
+        <div class="field"><label for="fStep">Which email</label><select id="fStep"></select></div>
+        <div class="field"><label class="row" style="font-weight:600;gap:8px;cursor:pointer"><input type="checkbox" id="fOn"> Send this follow-up</label></div>
+        <div class="field"><label for="fDays">Days after the welcome email</label><input id="fDays" type="number" min="1" max="60" style="max-width:100px"></div>
+        <div class="field"><label for="fSubject">Subject</label><input id="fSubject" type="text" maxlength="200"></div>
+        <div class="field"><label for="fPre">Preview text</label><input id="fPre" type="text" maxlength="200"></div>
+        <div class="field"><label for="fBody">Message</label><textarea id="fBody" spellcheck="true"></textarea></div>
+        <div class="help">
+          Same formatting as the welcome email. Extra: <code>{{invite_code}}</code> is the member's own invite code. Keep the links that already contain it, like <code>https://federalise.eu/?r={{invite_code}}</code>.
+        </div>
+        <div class="row">
+          <button class="btn primary" id="fSave">Save</button>
+          <button class="btn" id="fTest">Send test to me</button>
+          <span class="muted small" id="fDirty"></span>
+        </div>
+        <p class="msg" id="fMsg" aria-live="polite"></p>
+        <p class="small muted" id="fStats" style="margin:10px 0 0"></p>
+      </div>
+      <div class="card">
+        <div class="row" style="justify-content:space-between;margin-bottom:8px"><h3 style="margin:0">Preview</h3><span class="muted small" id="fPvState"></span></div>
+        <iframe class="preview" id="fPreview" title="Follow-up email preview" sandbox=""></iframe>
       </div>
     </div>
   </section>
@@ -565,7 +597,7 @@ dialog.codialog::backdrop{background:rgba(10,10,8,.55)}
   $("#signOut").addEventListener("click", signOut);
 
   // Fill campaign pickers
-  for (const sel of ["#mCampaign", "#hCampaign", "#coCampaign", "#cCampaign", "#wCampaign", "#oCountryCampaign"]) {
+  for (const sel of ["#mCampaign", "#hCampaign", "#coCampaign", "#cCampaign", "#wCampaign", "#fCampaign", "#oCountryCampaign"]) {
     $(sel).innerHTML = CAMPAIGNS.map(c => `<option value="${c.slug}">${esc(c.name)}</option>`).join("");
   }
 
@@ -1148,6 +1180,75 @@ dialog.codialog::backdrop{background:rgba(10,10,8,.55)}
     const c = wCurrent(), b = $("#wTest"); b.disabled = true; wSay("Sending test…");
     try { const r = await fn({ action: "test", sender: "welcome", campaign: c.campaign, subject: "Welcome: " + c.subject, preheader: c.preheader, body: c.body }); wSay(`Test sent to ${r.to}. It shows "friend" where a first name would go.`, "ok"); }
     catch (x) { wSay(x.message, "err"); } finally { b.disabled = false; }
+  });
+
+  // ── Follow-ups (welcome series) ────────────────────────────────────────────────
+  const ff = { subject: $("#fSubject"), preheader: $("#fPre"), body: $("#fBody") };
+  let fSaved = null, fpt, fseq = 0, fRows = [];
+  const fCur = () => ({ campaign: $("#fCampaign").value, step: Number($("#fStep").value), enabled: $("#fOn").checked,
+    send_after_days: Number($("#fDays").value), subject: ff.subject.value, preheader: ff.preheader.value, body: ff.body.value });
+  const fDirty = () => fSaved && ["enabled", "send_after_days", "subject", "preheader", "body"].some(k => fSaved[k] !== fCur()[k]);
+  function fSay(t, cls) { const m = $("#fMsg"); m.textContent = t; m.className = "msg " + (cls || ""); }
+  function fMark() { $("#fDirty").textContent = fDirty() ? "Unsaved changes" : ""; }
+  function fPreview(ms = 600) {
+    clearTimeout(fpt); $("#fPvState").textContent = "Updating…";
+    fpt = setTimeout(async () => {
+      const n = ++fseq, c = fCur();
+      try { const { html } = await fn({ action: "preview", campaign: c.campaign, subject: c.subject, preheader: c.preheader, body: c.body });
+        if (n === fseq) { $("#fPreview").srcdoc = html; $("#fPvState").textContent = "Shown with the name “Alex”"; }
+      } catch (x) { if (n === fseq) $("#fPvState").textContent = x.message; }
+    }, ms);
+  }
+  async function fLoad(keepStep) {
+    const campaign = $("#fCampaign").value; fSay(""); $("#fStats").textContent = "";
+    try { fRows = await rest(`series_emails?campaign=eq.${campaign}&select=step,send_after_days,enabled,subject,preheader,body,updated_at&order=step`); }
+    catch (x) { fSaved = null; return fSay("Follow-ups aren't set up yet. Run supabase/welcome-series.sql in the Supabase SQL Editor first.", "err"); }
+    if (!fRows.length) { fSaved = null; return fSay("No follow-up text for this campaign yet. Run supabase/welcome-series.sql again.", "err"); }
+    const prev = keepStep ? $("#fStep").value : "";
+    $("#fStep").innerHTML = fRows.map(r => `<option value="${r.step}">Follow-up ${r.step}: ${esc(r.subject)}</option>`).join("");
+    if (prev && fRows.some(r => String(r.step) === prev)) $("#fStep").value = prev;
+    fShow();
+  }
+  function fShow() {
+    const r = fRows.find(x => String(x.step) === $("#fStep").value); if (!r) return;
+    fSaved = { enabled: r.enabled, send_after_days: r.send_after_days, subject: r.subject, preheader: r.preheader || "", body: r.body };
+    $("#fOn").checked = r.enabled; $("#fDays").value = r.send_after_days;
+    for (const k in ff) ff[k].value = fSaved[k];
+    fMark(); fPreview(0); fStats(r).catch(err);
+  }
+  async function fStats(r) {
+    const cnt = async q => { const x = await rest(`series_sends?select=member_id,members!inner(campaign)&members.campaign=eq.${$("#fCampaign").value}&${q}`, { method: "HEAD", prefer: "count=exact", raw: true }); return Number((x.headers.get("content-range") || "*/0").split("/")[1]) || 0; };
+    const [sent, failed] = await Promise.all([cnt(`step=eq.${r.step}&status=eq.sent`), cnt(`step=eq.${r.step}&status=eq.failed`)]);
+    $("#fStats").innerHTML = `This email has gone to ${sent} member${sent === 1 ? "" : "s"} so far` + (failed ? ` · <span class="pill overdue">${failed} failed</span>` : "") +
+      `<br>Text last saved ${fmtDate(r.updated_at)}`;
+  }
+  loaders.series = async () => { if (!fSaved) await fLoad(); };
+  $("#fCampaign").addEventListener("change", () => {
+    if (fDirty() && !confirm("You have unsaved changes. Switch and lose them?")) return;
+    fLoad().catch(err);
+  });
+  $("#fStep").addEventListener("change", () => { if (fDirty() && !confirm("You have unsaved changes. Switch and lose them?")) return; fShow(); });
+  for (const k in ff) ff[k].addEventListener("input", () => { fMark(); fPreview(); });
+  $("#fOn").addEventListener("change", fMark); $("#fDays").addEventListener("input", fMark);
+  window.addEventListener("beforeunload", e => { if (fDirty()) { e.preventDefault(); e.returnValue = ""; } });
+  $("#fSave").addEventListener("click", async () => {
+    const c = fCur();
+    if (!c.subject.trim() || !c.body.trim()) return fSay("Add a subject and a message first.", "err");
+    if (!(c.send_after_days >= 1 && c.send_after_days <= 60)) return fSay("Days must be between 1 and 60.", "err");
+    const b = $("#fSave"); b.disabled = true; fSay("Saving…");
+    try {
+      const [row] = await rest(`series_emails?campaign=eq.${c.campaign}&step=eq.${c.step}`, { method: "PATCH", prefer: "return=representation",
+        body: { enabled: c.enabled, send_after_days: c.send_after_days, subject: c.subject.trim(), preheader: c.preheader.trim(), body: c.body } });
+      if (!row) throw new Error("Not saved. Is this account still an admin?");
+      await fLoad(true);
+      fSay(c.enabled ? "Saved. It goes to people who are due from now on." : "Saved. This follow-up is switched off.", "ok");
+    } catch (x) { fSay(x.message, "err"); } finally { b.disabled = false; }
+  });
+  $("#fTest").addEventListener("click", async () => {
+    const c = fCur(), b = $("#fTest"); b.disabled = true; fSay("Sending test…");
+    try { const r = await fn({ action: "test", sender: "welcome", campaign: c.campaign, subject: "Follow-up test: " + c.subject, preheader: c.preheader, body: c.body });
+      fSay(`Test sent to ${r.to}. It shows "friend" for the name and an example invite link.`, "ok"); }
+    catch (x) { fSay(x.message, "err"); } finally { b.disabled = false; }
   });
 
   // ── Sent ──────────────────────────────────────────────────────────────────────
