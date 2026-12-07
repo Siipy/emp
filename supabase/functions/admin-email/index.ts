@@ -23,7 +23,14 @@
 // BREVO_API_KEY secret is set; everything else (welcome, approval, replies, notices, End Marginal Pricing) stays on Resend.
 // Without BREVO_API_KEY, everything keeps using Resend exactly as before.
 //
-// Secrets (Dashboard → Edge Functions → Secrets): RESEND_API_KEY, BREVO_API_KEY (optional: BREVO_DAILY_CAP, default 300)
+// Follow-up emails after the welcome (supabase/welcome-series.sql), also called by the database, every 15 minutes:
+//   POST { action: "series_run" } with header x-welcome-key   → sends the few follow-ups that are due
+// Which sender: Federalise Europe's go through Brevo (news@news.federalise.eu), because they are not transactional and this
+// keeps Resend's free 100 a day for welcomes, approvals, replies and notices. End Marginal Pricing has no Brevo domain, so its
+// follow-ups use Resend. Limits per rolling 24 hours: Brevo series ≤ SERIES_BREVO_CAP (default 100) and never past the
+// shared BREVO_DAILY_CAP (default 300) once newsletters are counted; Resend series ≤ SERIES_RESEND_CAP (default 40).
+//
+// Secrets (Dashboard → Edge Functions → Secrets): RESEND_API_KEY, BREVO_API_KEY (optional: BREVO_DAILY_CAP default 300, SERIES_BREVO_CAP default 100, SERIES_RESEND_CAP default 40)
 // Single file on purpose, so it can be pasted into the Supabase dashboard editor.
 
 declare const EdgeRuntime: { waitUntil(p: Promise<unknown>): void } | undefined;
@@ -193,8 +200,12 @@ ${reason
   return { html, text, brand: b };
 }
 
-function personalise(s: string, firstName: string | null, unsubUrl: string, isHtml: boolean) {
-  return s.replace(NAME_RE, (_m, fallback) => {
+// inviteCode: undefined = previews and tests (shows an example link), null = member has none (the link goes to the plain site).
+function personalise(s: string, firstName: string | null, unsubUrl: string, isHtml: boolean, inviteCode?: string | null) {
+  let out = s;
+  if (inviteCode === null) out = out.replace(/[?&](?:r|mine)=\{\{\s*invite_code\s*\}\}/g, "");
+  out = out.replace(/\{\{\s*invite_code\s*\}\}/g, inviteCode || "example1");
+  return out.replace(NAME_RE, (_m, fallback) => {
     const v = (firstName && firstName.trim()) || (fallback ?? "friend").trim();
     return isHtml ? esc(v) : v;
   }).split(UNSUB).join(isHtml ? esc(unsubUrl) : unsubUrl);
@@ -259,7 +270,14 @@ async function brevo(payload: Record<string, unknown>) {
 async function brevoUsed(): Promise<number> {
   const since = new Date(Date.now() - 24 * 3600 * 1000).toISOString();
   const rows = await db(`email_sends?select=recipients,sent,status&campaign=in.(${BREVO_CAMPAIGNS.join(",")})&created_at=gte.${since}&limit=1000`);
-  return rows.reduce((n: number, r: { recipients: number; sent: number; status: string }) => n + (r.status === "sending" ? r.recipients : r.sent), 0);
+  const news = rows.reduce((n: number, r: { recipients: number; sent: number; status: string }) => n + (r.status === "sending" ? r.recipients : r.sent), 0);
+  return news + await seriesUsed("brevo");
+}
+// Follow-up emails sent (or being sent) through one provider in the last 24 hours.
+async function seriesUsed(via: "brevo" | "resend"): Promise<number> {
+  const since = new Date(Date.now() - 24 * 3600 * 1000).toISOString();
+  const rows = await db(`series_sends?select=member_id&via=eq.${via}&status=in.(sending,sent)&created_at=gte.${since}&limit=1000`).catch(() => []);
+  return rows.length;
 }
 
 // ── Broadcast (runs in the background after the request returns) ───────────────────
@@ -326,6 +344,7 @@ Deno.serve(async (req) => {
     const p = await req.json();
     const action = String(p.action || "");
     if (action === "welcome") return await welcomeFromDatabase(req, p);
+    if (action === "series_run") return await seriesRun(req);
 
     const admin = await requireAdmin(req);
     if (action === "reply") return await reply(p, admin);
@@ -443,10 +462,13 @@ function sameString(a: string, b: string) {
 }
 
 // Called by the members trigger. Claims the member (pending → sending) so it can only send once.
-async function welcomeFromDatabase(req: Request, p: Record<string, unknown>) {
+async function requireDatabaseKey(req: Request) {
   const given = req.headers.get("x-welcome-key") || "";
   const [s] = await db("internal_settings?key=eq.welcome_secret&select=value");
   if (!s || !given || !sameString(given, s.value)) throw new HttpError(401, "Not allowed");
+}
+async function welcomeFromDatabase(req: Request, p: Record<string, unknown>) {
+  await requireDatabaseKey(req);
   const id = String(p.member_id || "");
   if (!/^[0-9a-f-]{36}$/i.test(id)) throw new HttpError(400, "Bad member id");
   const claimed: WelcomeMember[] = await db(`members?id=eq.${id}&welcome_status=eq.pending&select=${MEMBER_COLS}`, {
@@ -502,6 +524,68 @@ async function sendWelcome(m: WelcomeMember, idempotencyKey: string): Promise<"s
     await mark({ welcome_status: "failed", welcome_error: String(e).slice(0, 500) });
     return "failed";
   }
+}
+
+// ── Follow-up emails (the welcome series) ──────────────────────────────────────────
+// Called every 15 minutes by the database. Sends at most SERIES_PER_RUN, within the daily limits.
+const SERIES_PER_RUN = 20;
+async function seriesRun(req: Request) {
+  await requireDatabaseKey(req);
+  const due: { member_id: string; step: number; attempts: number }[] = await db("rpc/series_due", {
+    method: "POST", body: JSON.stringify({ p_limit: SERIES_PER_RUN }),
+  });
+  if (!due.length) return json({ ok: true, sent: 0, due: 0 });
+
+  const brevoRoom = Math.max(0, Math.min(
+    (Number(Deno.env.get("SERIES_BREVO_CAP")) || 100) - await seriesUsed("brevo"),
+    brevoCap() - await brevoUsed()));
+  const resendRoom = Math.max(0, (Number(Deno.env.get("SERIES_RESEND_CAP")) || 40) - await seriesUsed("resend"));
+  let roomB = brevoRoom, roomR = resendRoom, sent = 0, failed = 0, heldBack = 0;
+
+  const ids = [...new Set(due.map((d) => d.member_id))];
+  const members: (WelcomeMember & { invite_code: string | null })[] = await db(`members?id=in.(${ids.join(",")})&select=${MEMBER_COLS},invite_code`);
+  const mById = new Map(members.map((m) => [m.id, m]));
+  const texts: Record<string, { subject: string; preheader: string; body: string }> = {};
+  for (const t of await db("series_emails?enabled=eq.true&select=campaign,step,subject,preheader,body")) texts[`${t.campaign}:${t.step}`] = t;
+
+  for (const d of due) {
+    const m = mById.get(d.member_id), t = m && texts[`${m.campaign}:${d.step}`];
+    if (!m || !t || !BRANDS[m.campaign]) continue;
+    const useBrevo = viaBrevo(m.campaign, "news");
+    if (useBrevo ? roomB <= 0 : roomR <= 0) { heldBack++; continue; }   // over today's limit: try again in 15 minutes
+    // Claim first (first try: insert; retry: flip failed → sending), so nobody gets the same step twice.
+    const via = useBrevo ? "brevo" : "resend";
+    const claimed = d.attempts === 0
+      ? await db("series_sends?on_conflict=member_id,step", { method: "POST", prefer: "resolution=ignore-duplicates,return=representation",
+          body: JSON.stringify({ member_id: m.id, step: d.step, via, status: "sending" }) })
+      : await db(`series_sends?member_id=eq.${m.id}&step=eq.${d.step}&status=eq.failed&attempts=eq.${d.attempts}&select=member_id`, {
+          method: "PATCH", prefer: "return=representation",
+          body: JSON.stringify({ status: "sending", via, attempts: d.attempts + 1, updated_at: new Date().toISOString() }) });
+    if (!claimed.length) continue;
+    if (useBrevo) roomB--; else roomR--;
+    const mark = (f: Record<string, unknown>) =>
+      db(`series_sends?member_id=eq.${m.id}&step=eq.${d.step}`, { method: "PATCH", body: JSON.stringify({ ...f, updated_at: new Date().toISOString() }) }).catch((e) => console.error(e));
+    try {
+      const { html, text, brand } = renderEmail(m.campaign, t.subject, t.preheader || "", t.body);
+      const u = unsubLinks(m.campaign, m.unsubscribe_token);
+      const subject = personalise(t.subject, m.first_name, u.page, false, m.invite_code);
+      const h = personalise(html, m.first_name, u.page, true, m.invite_code), x = personalise(text, m.first_name, u.page, false, m.invite_code);
+      if (useBrevo) {
+        await brevo({ sender: BREVO_SENDER, replyTo: { email: brand.replyTo }, to: [{ email: m.email }], subject, htmlContent: h, textContent: x, headers: u.headers });
+      } else {
+        await resend("/emails", { from: brand.newsFrom, reply_to: brand.replyTo, to: [m.email], subject, html: h, text: x, headers: u.headers },
+          `series-${m.id}-${d.step}-${d.attempts}`);
+      }
+      await mark({ status: "sent", sent_at: new Date().toISOString(), error: null });
+      sent++;
+    } catch (e) {
+      console.error(e);
+      await mark({ status: "failed", error: String(e).slice(0, 500) });
+      failed++;
+    }
+    await sleep(400);
+  }
+  return json({ ok: true, due: due.length, sent, failed, held_back: heldBack });
 }
 
 // ── Contributor approval email (one per helper, sent by hand from the Helpers view) ─────
