@@ -421,6 +421,28 @@ begin
     'unsubscribes_previous', (select count(*) from public.analytics_unsubscribes u
                       where u.created_at >= p_from - span and u.created_at < p_from and (p_site is null or u.site = p_site)),
 
+    -- Newsletters sent in this period (anonymous: no addresses). For each send, the people who
+    -- unsubscribed from that site, and the visits that arrived through an email link (utm_medium=email),
+    -- from the send until the next send of the same newsletter, for at most 7 days.
+    'newsletters', (select coalesce(jsonb_agg(r order by r.sent_at desc), '[]'::jsonb) from (
+        select w.created_at as sent_at, w.subject, w.sent, w.recipients, w.failed, w.status, w.site,
+               (select count(*) from public.analytics_unsubscribes u
+                 where u.site = w.site and u.created_at >= w.created_at and u.created_at < w.until) as unsubscribes,
+               (select count(distinct av.session) from public.analytics_views av
+                 where av.site = w.site and lower(av.utm_medium) = 'email'
+                   and av.created_at >= w.created_at and av.created_at < w.until) as visits
+          from (select es.created_at, es.subject, es.sent, es.recipients, es.failed, es.status,
+                       coalesce(c.site, es.campaign) as site,
+                       least(now(), es.created_at + interval '7 days',
+                             coalesce((select min(n.created_at) from public.email_sends n
+                                        where n.campaign = es.campaign and n.kind = 'broadcast' and n.created_at > es.created_at),
+                                      'infinity'::timestamptz)) as until
+                  from public.email_sends es
+                  left join public.campaigns c on c.slug = es.campaign
+                 where es.kind = 'broadcast' and es.created_at >= p_from and es.created_at < p_to) w
+         where p_site is null or w.site = p_site
+         order by w.created_at desc limit 50) r),
+
     'page_totals', (select jsonb_build_object(
         'avg_page_seconds', round(coalesce(avg(seconds) filter (where seconds > 0), 0)),
         'avg_scroll', round(coalesce(avg(scroll) filter (where scroll > 0), 0))

@@ -217,6 +217,11 @@ main>.card,main .grid>.card{animation:rise .35s cubic-bezier(.2,.7,.1,1) both}
     <div class="tablewrap" id="sitesTable"></div>
   </div>
 
+  <div class="card" style="margin-top:16px" id="nlCard">
+    <div class="phead"><h2>Newsletters sent</h2><span class="sub" id="nlSub"></span></div>
+    <div class="tablewrap" id="nlTable"></div>
+  </div>
+
   <div class="grid g2" style="margin-top:16px">
     <div class="card">
       <div class="phead"><h2>Pages</h2><div class="tabs" data-panel="pages"><button data-k="pages" aria-pressed="true">Top pages</button><button data-k="entries">Landing pages</button><button data-k="exits">Exit pages</button></div></div>
@@ -460,7 +465,7 @@ main>.card,main .grid>.card{animation:rise .35s cubic-bezier(.2,.7,.1,1) both}
     $("#kpis").querySelectorAll("[data-m]").forEach(b => b.addEventListener("click", () => { state.metric = b.dataset.m; render(); }));
 
     renderChart();
-    renderSites();
+    renderSites(); renderNewsletters();
     renderPanel("pages"); renderPanel("sources"); renderPanel("tech");
     renderCountries(); renderEvents(); renderLengths(); renderHeat(); renderRecent();
   }
@@ -521,6 +526,18 @@ main>.card,main .grid>.card{animation:rise .35s cubic-bezier(.2,.7,.1,1) both}
   function bindClicks(el, rows, fn) { el.querySelectorAll("tr[data-i]").forEach(tr => tr.addEventListener("click", () => fn(rows[Number(tr.dataset.i)]))); }
   const pageCell = r => `${esc(r.path)}${!state.site ? `<div class="sub">${esc(siteName(r.site))}</div>` : (r.title ? `<div class="sub">${esc(r.title)}</div>` : "")}`;
   const conv = r => Number(r.conversions) ? `${num(r.conversions)}` : `<span class="sub">0</span>`;
+
+  function renderNewsletters() {
+    const rows = data.newsletters || [];
+    $("#nlSub").textContent = "Unsubscribes and email-link visits are counted from each send until the next one (max 7 days)";
+    $("#nlTable").innerHTML = rows.length ? table(rows, [
+      { h: "Sent", f: r => esc(new Date(r.sent_at).toLocaleString("en-GB", { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" })) },
+      { h: "Subject", f: r => esc(r.subject) + (state.site ? "" : `<div class="sub">${esc(r.site)}</div>`) },
+      { h: "Delivered", f: r => num(r.sent) + (r.failed ? `<div class="sub">${num(r.failed)} failed</div>` : "") },
+      { h: "Unsubscribes", f: r => num(r.unsubscribes) },
+      { h: "Visits from email", f: r => num(r.visits) },
+    ], { meter: "sent" }) : `<p class="sub" style="padding:8px 0">No newsletters sent in this period.</p>`;
+  }
 
   function renderSites() {
     const card = $("#sitesCard");
