@@ -38,3 +38,8 @@ alter table public.donate_settings enable row level security;
 alter table public.donate_requests enable row level security;
 revoke all on table public.donate_settings from anon, authenticated, public;
 revoke all on table public.donate_requests from anon, authenticated, public;
+
+-- UK option (GBP, Faster Payments). Optional: leave empty and the email shows the IBAN only.
+alter table public.donate_settings add column if not exists sort_code      text not null default '';
+alter table public.donate_settings add column if not exists account_number text not null default '';
+alter table public.donate_settings add column if not exists uk_bank_name   text not null default '';

@@ -7,3 +7,6 @@ update public.donate_settings set
   bank_name   = 'Bank name and address',
   note        = 'Put "Federalise Europe" in the reference if you can.'
 where id = 1;
+
+-- Optional UK option (run donate.sql again first to add the columns):
+-- update public.donate_settings set sort_code = '00-00-00', account_number = '00000000', uk_bank_name = 'Bank name and address' where id = 1;
