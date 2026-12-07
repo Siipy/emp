@@ -208,14 +208,14 @@ ${personal
   : reason
   ? `${esc(reason)}<br><a href="https://${b.site}/privacy.html" style="color:inherit">Privacy policy</a> · <a href="mailto:${b.privacy}" style="color:inherit">${b.privacy}</a>`
   : `You're getting this because you joined ${esc(b.name)} at <a href="https://${b.site}" style="color:inherit">${b.site}</a>.<br>
-<a href="${UNSUB}" style="color:inherit;text-decoration:underline">Unsubscribe and delete my details</a> · <a href="https://${b.site}/privacy.html" style="color:inherit">Privacy policy</a> · <a href="mailto:${b.privacy}" style="color:inherit">${b.privacy}</a>`}
+<a href="${UNSUB}" style="color:inherit;text-decoration:underline">Unsubscribe from emails (your star stays on the map)</a> · <a href="https://${b.site}/privacy.html" style="color:inherit">Privacy policy</a> · <a href="mailto:${b.privacy}" style="color:inherit">${b.privacy}</a>`}
 </td></tr></table></td></tr></table></body></html>`;
   const text = personal
     ? `${renderText(body)}${personal.quote && personal.quote.text.trim()
       ? `\n\nOn ${personal.quote.when}, ${personal.quote.who} wrote:\n${personal.quote.text.trim().slice(0, 6000).split("\n").map((l) => "> " + l).join("\n")}` : ""}\n\n—\n${b.name} · ${b.site}`
     : `${renderText(body)}\n\n${b.signoff}\n\n—\n${reason
     ? `${reason}\nPrivacy: https://${b.site}/privacy.html · ${b.privacy}`
-    : `You're getting this because you joined ${b.name} at ${b.site}.\nUnsubscribe and delete your details: ${UNSUB}\nPrivacy: https://${b.site}/privacy.html`}`;
+    : `You're getting this because you joined ${b.name} at ${b.site}.\nUnsubscribe from emails (your star stays on the map): ${UNSUB}\nPrivacy: https://${b.site}/privacy.html`}`;
   return { html, text, brand: b };
 }
 
@@ -305,7 +305,7 @@ async function runBroadcast(sendId: string, campaign: string, subject: string, h
   try {
     const members: { email: string; first_name: string | null; unsubscribe_token: string }[] = [];
     for (let from = 0; ; from += 1000) {
-      const page = await db(`members?select=email,first_name,unsubscribe_token&campaign=eq.${campaign}&order=created_at.asc&offset=${from}&limit=1000`);
+      const page = await db(`members?select=email,first_name,unsubscribe_token&campaign=eq.${campaign}${MEMBERS_ONLY}&order=created_at.asc&offset=${from}&limit=1000`);
       members.push(...page);
       if (page.length < 1000) break;
     }
@@ -364,6 +364,7 @@ Deno.serve(async (req) => {
     const action = String(p.action || "");
     if (action === "welcome") return await welcomeFromDatabase(req, p);
     if (action === "series_run") return await seriesRun(req);
+    if (action === "confirm_email" || action === "star_removal_email") return await starMail(req, action, p);
 
     const admin = await requireAdmin(req);
     if (action === "reply") return await reply(p, admin);
@@ -415,7 +416,7 @@ Deno.serve(async (req) => {
       if (!/^[0-9a-f-]{36}$/i.test(clientKey)) throw new HttpError(400, "Missing client_key");
       const running = await db(`email_sends?select=id&campaign=eq.${campaign}&kind=eq.broadcast&status=eq.sending`);
       if (running.length) throw new HttpError(409, "A send to this list is still in progress.");
-      const countRes = await fetch(`${SUPABASE_URL}/rest/v1/members?select=id&campaign=eq.${campaign}`, {
+      const countRes = await fetch(`${SUPABASE_URL}/rest/v1/members?select=id&campaign=eq.${campaign}${MEMBERS_ONLY}`, {
         method: "HEAD", headers: dbHeaders({ Prefer: "count=exact" }),
       });
       const total = Number((countRes.headers.get("content-range") || "*/0").split("/")[1]);
@@ -565,6 +566,52 @@ async function outreachSend(p: Record<string, unknown>, admin: { id: string }) {
     await db(`outreach_emails?id=eq.${row.id}`, { method: "PATCH", body: JSON.stringify({ status: "failed", error: String(e).slice(0, 300) }) }).catch(() => {});
     throw new HttpError(502, "The email couldn't be sent: " + String(e).slice(0, 160));
   }
+}
+
+// Newsletters go only to members who still want email: stars (map only, or unsubscribed) and
+// people who have not confirmed their email yet are left out (supabase/star-signup.sql).
+const MEMBERS_ONLY = "&membership=eq.member&confirmed_at=not.is.null";
+
+// ── Confirmation and star-removal emails (called by the database, supabase/star-signup.sql) ──
+async function starMail(req: Request, action: string, p: Record<string, unknown>) {
+  await requireDatabaseKey(req);
+  const id = String(p.member_id || "");
+  if (!/^[0-9a-f-]{36}$/i.test(id)) throw new HttpError(400, "Bad member id");
+  const [m]: (WelcomeMember & { membership: string; confirmed_at: string | null })[] =
+    await db(`members?id=eq.${id}&select=${MEMBER_COLS},membership,confirmed_at`);
+  if (!m || !BRANDS[m.campaign]) return json({ ok: true, skipped: "gone" });
+  const b = BRANDS[m.campaign];
+  let subject: string, preheader: string, body: string, reason: string;
+  if (action === "confirm_email") {
+    if (m.confirmed_at || m.membership !== "member") return json({ ok: true, skipped: "nothing to confirm" });
+    subject = "Please confirm your email to become a member";
+    preheader = "One click, and your star joins the map and the list.";
+    body = `# Confirm your email, {{first_name|friend}}.
+
+Someone, hopefully you, asked to add a star and become a member of ${b.name} with this email address. Members get campaign updates by email about every two weeks.
+
+[button: Yes, confirm](https://${b.site}/confirm.html?t=${m.unsubscribe_token})
+
+Your star only goes on the map after you confirm. If this wasn't you, ignore this email: nothing happens and we delete the sign-up after 30 days.`;
+    reason = "You're getting this once because this email address was used to sign up. Joining records your support for a political cause; we never share or sell it.";
+  } else {
+    subject = "Remove your star";
+    preheader = "Use this link to remove your star and delete your details.";
+    body = `# Remove your star?
+
+Someone, hopefully you, asked to remove the star linked to this email address from the ${b.name} map.
+
+[button: Remove my star and delete my details](https://${b.site}/remove-star.html?t=${m.unsubscribe_token})
+
+If this wasn't you, ignore this email and nothing changes.`;
+    reason = "You're getting this once because someone asked to remove a star for this email address.";
+  }
+  const { html, text } = renderEmail(m.campaign, subject, preheader, body, reason);
+  await resend("/emails", {
+    from: b.welcomeFrom, reply_to: b.replyTo, to: [m.email], subject,
+    html: personalise(html, m.first_name, "", true), text: personalise(text, m.first_name, "", false),
+  }, `${action}-${id}-${Math.floor(Date.now() / 600000)}`);
+  return json({ ok: true });
 }
 
 // ── Welcome email (one per new member) ─────────────────────────────────────────────
