@@ -5,6 +5,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="robots" content="noindex, nofollow">
 <title>Analytics · all sites</title>
+<script>if(/[?&]embed=1/.test(location.search)&&window.parent!==window)document.documentElement.classList.add("embed");</script>
 <link rel="icon" href="../assets/icons/favicon.svg" type="image/svg+xml">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
@@ -156,6 +157,10 @@ main>.card,main .grid>.card{animation:rise .35s cubic-bezier(.2,.7,.1,1) both}
 @keyframes rise{from{opacity:0;transform:translateY(6px)}to{opacity:1;transform:none}}
 @media (prefers-reduced-motion:reduce){main>.card,main .grid>.card{animation:none}.kpi,.kpi::before{transition:none}}
 @media (max-width:760px){header .bar{padding:8px 14px}}
+/* Embedded inside the admin panel (?embed=1): the admin supplies the header */
+html.embed header{display:none}
+html.embed body{min-height:0;background:transparent}
+html.embed main{padding:0 0 24px}
 </style>
 </head>
 <body>
@@ -713,6 +718,12 @@ main>.card,main .grid>.card{animation:rise .35s cubic-bezier(.2,.7,.1,1) both}
   }
   if (session) enter(); else show("login");
 })();
+
+  // When shown inside the admin panel, tell it how tall this page is so it can size the frame.
+  if (document.documentElement.classList.contains("embed")) {
+    const send = () => parent.postMessage({ type: "analytics-height", h: document.documentElement.scrollHeight }, location.origin);
+    new ResizeObserver(send).observe(document.body); send();
+  }
 </script>
 </body>
 </html>
