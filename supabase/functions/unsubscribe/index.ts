@@ -33,5 +33,5 @@ Deno.serve(async (req) => {
   const r = await fetch(`${Deno.env.get("SUPABASE_URL")!.replace(/\/$/, "")}/rest/v1/rpc/leave_campaign`, {
     method: "POST", headers: h, body: JSON.stringify({ p_token: token }),
   });
-  return new Response(r.ok ? "Unsubscribed. Your details have been deleted." : "Something went wrong", { status: r.ok ? 200 : 500 });
+  return new Response(r.ok ? "Unsubscribed. You will get no more emails. If you added a star, it stays on the map." : "Something went wrong", { status: r.ok ? 200 : 500 });
 });
