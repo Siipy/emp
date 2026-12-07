@@ -1,0 +1,9 @@
+-- Fill in the bank details (run in Supabase → SQL Editor). Replace the values, keep the quotes.
+update public.donate_settings set
+  enabled     = true,
+  holder_name = 'NAME ON THE ACCOUNT',
+  iban        = 'IBAN HERE',
+  bic         = 'BIC HERE',
+  bank_name   = 'Bank name and address',
+  note        = 'Put "Federalise Europe" in the reference if you can.'
+where id = 1;

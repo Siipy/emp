@@ -3,6 +3,7 @@
 #   admin-email   verifies your login and the admins table inside the function
 #   inbound-email verifies Resend's webhook signature
 #   unsubscribe   is public by design (one-click unsubscribe from mail providers)
+#   donate-details is public by design (the donate page's "email me the bank details" form; it rate-limits itself)
 
 [functions.admin-email]
 verify_jwt = false
@@ -11,4 +12,7 @@ verify_jwt = false
 verify_jwt = false
 
 [functions.unsubscribe]
+verify_jwt = false
+
+[functions.donate-details]
 verify_jwt = false
