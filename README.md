@@ -55,6 +55,7 @@ supabase/welcome.sql                automatic welcome email: editable text, per-
 supabase/country.sql                member country: from Cloudflare's cf-ipcountry header at sign-up (Federalise Europe only), admin editing, breakdown (run after admin.sql; re-run after schema.sql)
 supabase/region.sql                 optional UK region at sign-up, public region map function, admin breakdown (run once, after schema.sql)
 supabase/referrals.sql              invite links: each member's own code, who joined through it, invite_count() (run once; the same block is in schema.sql and country.sql)
+supabase/leaderboard.sql            referral badges and an opt-in top-inviters board for Federalise Europe (run once, after referrals.sql)
 supabase/functions/admin-email      preview, test send, send to list, reply, welcome emails (holds the Resend key)
 supabase/functions/inbound-email    Resend webhook: stores, forwards and acknowledges every email received
 supabase/functions/unsubscribe      one-click unsubscribe for the List-Unsubscribe header
