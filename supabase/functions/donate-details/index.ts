@@ -50,11 +50,20 @@ const REPLY_TO = "hello@federalise.eu";
 function buildEmail(s: Record<string, string>) {
   const rows: [string, string][] = [["Name", s.holder_name], ["IBAN", s.iban], ["BIC", s.bic], ["Bank", s.bank_name]];
   const shown = rows.filter(([, v]) => v);
+  // Optional UK option (GBP, Faster Payments): only included once sort_code and account_number are saved.
+  const uk = (s.sort_code && s.account_number
+    ? [["Name", s.holder_name], ["Sort code", s.sort_code], ["Account", s.account_number], ["Bank", s.uk_bank_name || s.bank_name]]
+    : []).filter(([, v]) => v) as [string, string][];
+  const block = (r: [string, string][]) => r.map(([k, v]) => `${k}: ${v}`).join("\n");
+  const htmlRows = (r: [string, string][]) => r.map(([k, v]) => `<tr><td style="padding:10px 14px;border-bottom:1px solid #eef1f8;width:70px;font-size:11px;letter-spacing:.14em;text-transform:uppercase;color:#3d4a6b;vertical-align:top">${k}</td><td style="padding:10px 14px;border-bottom:1px solid #eef1f8;font-size:16px;font-weight:600;color:#001A57;word-break:break-word">${esc(v)}</td></tr>`).join("");
+  const tblOpen = `<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="margin:0 0 18px;border:1px solid #d6dcea;border-radius:6px">`;
+  const ukText = uk.length ? `\n\nPaying from the UK in pounds? Use these details instead (GBP, Faster Payments, usually instant and free):\n\n${block(uk)}` : "";
+  const ukHtml = uk.length ? `<p style="margin:0 0 16px">Paying from the UK in pounds? Use these details instead (GBP, Faster Payments, usually instant and free):</p>${tblOpen}${htmlRows(uk)}</table>` : "";
   const text = `Thank you for thinking of chipping in towards the running costs of Federalise Europe.
 
 Here are the bank details (EUR):
 
-${shown.map(([k, v]) => `${k}: ${v}`).join("\n")}
+${block(shown)}${ukText}
 
 ${s.note ? s.note + "\n\n" : ""}A bank transfer shows your name and bank details to the account holder, ${s.holder_name || "who runs the campaign"}. If you'd rather not be seen, please don't use it. Gifts go towards the domain, email sending, hosting and software only. They're not tax-deductible, not a membership fee, and buy no influence.
 
@@ -71,9 +80,7 @@ One union. Finish it.`;
 <tr><td style="height:5px;background:#FFCC00;font-size:0;line-height:0">&nbsp;</td></tr>
 <tr><td style="background:#fff;padding:32px 28px 18px;border-radius:0 0 6px 6px;font-family:'Helvetica Neue',Arial,sans-serif;font-size:16px;line-height:1.6;color:#001A57">
 <p style="margin:0 0 16px">Thank you for thinking of chipping in towards the running costs of Federalise Europe. Here are the bank details (EUR):</p>
-<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="margin:0 0 18px;border:1px solid #d6dcea;border-radius:6px">
-${shown.map(([k, v]) => `<tr><td style="padding:10px 14px;border-bottom:1px solid #eef1f8;width:70px;font-size:11px;letter-spacing:.14em;text-transform:uppercase;color:#3d4a6b;vertical-align:top">${k}</td><td style="padding:10px 14px;border-bottom:1px solid #eef1f8;font-size:16px;font-weight:600;color:#001A57;word-break:break-word">${esc(v)}</td></tr>`).join("")}
-</table>
+${tblOpen}${htmlRows(shown)}</table>${ukHtml}
 ${s.note ? `<p style="margin:0 0 16px">${esc(s.note)}</p>` : ""}
 <p style="margin:0 0 16px;font-size:14px;color:#3d4a6b"><strong>Your name will be visible.</strong> A bank transfer shows your name and bank details to the account holder, ${esc(s.holder_name || "who runs the campaign")}. If you'd rather not be seen, please don't use it. Gifts go towards the domain, email sending, hosting and software only. They're not tax-deductible, not a membership fee, and buy no influence.</p>
 <p style="margin:26px 0 6px;font-size:14px;font-weight:700;letter-spacing:.06em;text-transform:uppercase;color:#3d4a6b">One union. Finish it.</p>
