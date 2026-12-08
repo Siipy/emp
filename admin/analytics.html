@@ -200,6 +200,7 @@ html.embed main{padding:0 0 24px}
       <input type="date" id="dFrom" class="hidden" aria-label="From">
       <input type="date" id="dTo" class="hidden" aria-label="To">
       <button class="btn" id="refresh">Refresh</button>
+      <button class="btn" id="exportAi" title="Download everything on this page as one Markdown file to paste into an AI">Download for AI</button>
     </div>
   </div>
   <p class="msg err" id="toast" role="alert" style="margin:0 0 10px"></p>
@@ -421,7 +422,7 @@ html.embed main{padding:0 0 24px}
   }
 
   // ── Load ──────────────────────────────────────────────────────────────────
-  let data = null, loading = 0;
+  let data = null, loading = 0, signupsData = null;
   async function load() {
     saveHash(); renderFilters();
     const [from, to] = period();
@@ -434,7 +435,7 @@ html.embed main{padding:0 0 24px}
       render();
       // Members vs star-only over time (supabase/analytics-signups.sql). Hidden until that is run.
       rpc("analytics_signups", { p_site: state.site || null, p_from: from.toISOString(), p_to: to.toISOString(), p_tz: TZ })
-        .then(s => { if (my === loading) renderSignups(s); }).catch(() => $("#signupsCard").classList.add("hidden"));
+        .then(s => { signupsData = s; if (my === loading) renderSignups(s); }).catch(() => $("#signupsCard").classList.add("hidden"));
     } catch (e) {
       if (e.message !== "signed-out") $("#toast").textContent = e.message;
     } finally {
@@ -711,6 +712,100 @@ html.embed main{padding:0 0 24px}
         <td class="n">${dur(r.seconds)}${r.converted ? `<div><span class="goal">converted</span></div>` : ""}</td></tr>`;
     }).join("")}</tbody></table>`;
   }
+
+  // ── Download for AI: one Markdown file, aggregates only (no emails, names or IPs) ──
+  const mdc = v => String(v ?? "").replace(/\|/g, "\\|").replace(/\s+/g, " ").replace(/[^\s]+@[^\s]+/g, "[redacted]").trim();
+  function mdTable(rows, cols) {
+    if (!rows || !rows.length) return "_No data for this period._\n";
+    return "| " + cols.map(c => c[0]).join(" | ") + " |\n|" + cols.map(() => "---").join("|") + "|\n" +
+      rows.map(r => "| " + cols.map(c => mdc(typeof c[1] === "function" ? c[1](r) : r[c[1]])).join(" | ") + " |").join("\n") + "\n";
+  }
+  function buildMarkdown(sg) {
+    const T = data.totals || {}, P = data.previous || {}, PT = data.page_totals || {};
+    const [from, to] = period();
+    const filt = Object.keys(state.filter).length;
+    const chg = (c, p) => { c = Number(c) || 0; p = Number(p) || 0; return p ? ((c - p) / p * 100 >= 0 ? "+" : "") + Math.round((c - p) / p * 100) + "%" : (c ? "new" : "–"); };
+    const L = [];
+    L.push("# Website analytics export", "");
+    L.push(`- **Generated:** ${new Date().toISOString()}`);
+    L.push(`- **Site:** ${state.site ? siteName(state.site) + " (" + state.site + ")" : "All four sites combined (" + SITES.map(s => s.host).join(", ") + ")"}`);
+    L.push(`- **Period:** ${from.toISOString()} to ${to.toISOString()} (range setting: ${state.range}; time zone for daily buckets and the heatmap: ${TZ})`);
+    L.push(`- **Granularity of trend:** ${data.hourly ? "hourly" : "daily"}`);
+    L.push(`- **Filters applied:** ${filt ? Object.entries(state.filter).map(([k, v]) => (FILTER_LABEL[k] || k) + " = " + (v === "" ? "not known" : v)).join(", ") : "none"}`);
+    L.push(`- **Previous period:** the equally long period immediately before this one${filt ? " (comparisons are not shown while a filter is on)" : ""}`);
+    L.push("", "This is a privacy-friendly, cookie-free analytics report for campaign websites (End Marginal Pricing, Federalise Europe and others). It contains aggregates only: no emails, names or IP addresses. Please analyse it: what is working, what is not, notable changes versus the previous period, anomalies, and concrete recommendations.", "");
+    L.push("## Glossary", "",
+      "- **Unique visitor**: an anonymous one-way code from IP + browser + a daily-rotating key. The same person returning on another day counts as a new visitor, so visitors over multi-day periods are somewhat overcounted.",
+      "- **Visit**: one session of browsing. **Page view**: one page loaded.",
+      "- **Bounce rate**: share of visits that left after one page without taking an action.",
+      "- **Conversion / goal**: a visit that did a key action (e.g. sign-up, donate click). Conversion rate = conversions / visits.",
+      "- **Time on page / visit length**: only counts while the page is on screen. **Scroll depth**: how far down the page people scrolled, %.",
+      "- **Source**: where the visit came from (search, social, direct, email, a tagged campaign). **Campaign**: links tagged with utm_source / utm_medium / utm_campaign / utm_content.",
+      "- **Member**: signed up and receives campaign email. **Star-only**: only appears on the map, gets no email. **Member share** = members / (members + star-only), the key quality metric for sign-ups. **Before the split**: older sign-ups with no type recorded.",
+      "- **Actions / events**: custom tracked actions (sign-ups, quiz steps, donate clicks, shares, link clicks). A quiz funnel can be read from the quiz-related actions in order.",
+      "- **Unsubscribes**: people who left the mailing list in the period.", "");
+    L.push("## Headline numbers", "");
+    const tiles = [
+      ["Unique visitors", T.visitors, P.visitors], ["Visits", T.visits, P.visits], ["Page views", T.views, P.views],
+      ["Pages per visit", T.views_per_visit, P.views_per_visit], ["Avg visit length", dur(T.avg_visit_seconds), P.avg_visit_seconds != null ? dur(P.avg_visit_seconds) : "", T.avg_visit_seconds, P.avg_visit_seconds],
+      ["Avg time on a page", dur(PT.avg_page_seconds), P.avg_page_seconds != null ? dur(P.avg_page_seconds) : "", PT.avg_page_seconds, P.avg_page_seconds],
+      ["Avg scroll depth", pct(PT.avg_scroll), "", PT.avg_scroll, null], ["Bounce rate", pct(T.bounce_rate), P.bounce_rate != null ? pct(P.bounce_rate) : "", T.bounce_rate, P.bounce_rate],
+      ["Conversions", T.conversions, P.conversions], ["Conversion rate (of visits)", pct(T.conversion_rate), P.conversion_rate != null ? pct(P.conversion_rate) : "", T.conversion_rate, P.conversion_rate],
+      ["Unsubscribes", data.unsubscribes, data.unsubscribes_previous],
+      ["Live now (last 5 min)", data.live, null],
+    ].map(t => t.length === 3 ? { k: t[0], v: t[1], p: t[2], cur: t[1], prev: t[2] } : { k: t[0], v: t[1], p: t[2], cur: t[3], prev: t[4] });
+    L.push(mdTable(tiles, [["Metric", "k"], ["This period", r => typeof r.v === "number" || /^\d+$/.test(r.v ?? "") ? num(r.v) : r.v], ["Previous period", r => r.p == null || r.p === "" ? "–" : (typeof r.p === "number" ? num(r.p) : r.p)], ["Change", r => r.prev == null || r.prev === "" || filt ? "–" : chg(r.cur, r.prev)]]));
+    if (sg) {
+      const S = sg.totals || {}, SP = sg.previous || {};
+      const tot = o => (Number(o.member) || 0) + (Number(o.star) || 0), share = o => tot(o) ? Math.round(Number(o.member) / tot(o) * 100) + "%" : "–";
+      L.push("## Sign-ups: members vs star-only", "");
+      L.push(mdTable([
+        { k: "Became members", c: num(S.member), p: num(SP.member), d: chg(S.member, SP.member) },
+        { k: "Star-only", c: num(S.star), p: num(SP.star), d: chg(S.star, SP.star) },
+        { k: "Member share", c: share(S), p: share(SP), d: "" },
+        { k: "Before the split (no type)", c: num(S.old), p: num(SP.old), d: "" },
+      ], [["Metric", "k"], ["This period", "c"], ["Previous period", "p"], ["Change", "d"]]));
+      L.push("### Sign-ups over time", "", mdTable(sg.series, [["Date", r => String(r.t).slice(0, data.hourly ? 16 : 10)], ["Members", "member"], ["Star-only", "star"], ["Before split", "old"]]));
+    } else L.push("## Sign-ups: members vs star-only", "", "_Not available (supabase/analytics-signups.sql has not been run, or it failed to load)._", "");
+    L.push("## Trend over time", "", mdTable(data.series, [[data.hourly ? "Hour" : "Date", r => String(r.t).slice(0, data.hourly ? 16 : 10)], ["Visitors", "visitors"], ["Visits", "visits"], ["Page views", "views"], ["Conversions", "conversions"], ["Unsubscribes", "unsubscribes"]]));
+    if (!state.site) L.push("## By site", "", mdTable(data.sites, [["Site", r => r.name + " (" + r.host + ")"], ["Visitors", "visitors"], ["Visits", "visits"], ["Page views", "views"], ["Avg visit", r => dur(r.avg_visit_seconds)], ["Bounce", r => pct(r.bounce_rate)], ["Conversions", "conversions"]]));
+    const pg = r => (!state.site ? siteName(r.site) + " " : "") + r.path;
+    L.push("## Top pages", "", mdTable(data.pages, [["Page", pg], ["Views", "views"], ["Visitors", "visitors"], ["Avg time on page", r => dur(r.avg_seconds)], ["Avg scroll", r => r.avg_scroll + "%"], ["Exits", "exits"]]));
+    L.push("## Landing pages", "", mdTable(data.entries, [["Landing page", pg], ["Visits", "visits"], ["Bounce", r => pct(r.bounce_rate)], ["Avg visit", r => dur(r.avg_visit_seconds)], ["Conversions", "conversions"]]));
+    L.push("## Sources", "", mdTable(data.sources, [["Source", "name"], ["Visits", "visits"], ["Bounce", r => pct(r.bounce_rate)], ["Avg visit", r => dur(r.avg_visit_seconds)], ["Conversions", "conversions"]]));
+    L.push("## Referrers", "", mdTable(data.referrers, [["Referring page", r => String(r.name).replace(/^https?:\/\/(www\.)?/, "")], ["Visits", "visits"], ["Visitors", "visitors"], ["Conversions", "conversions"]]));
+    L.push("## Tagged campaigns (UTM)", "", mdTable(data.campaigns, [["Campaign", "campaign"], ["Source", "source"], ["Medium", "medium"], ["Content", "content"], ["Visits", "visits"], ["Avg visit", r => dur(r.avg_visit_seconds)], ["Conversions", "conversions"]]));
+    L.push("## Countries", "", mdTable(data.countries, [["Country", r => cName(r.code) + (r.code ? " (" + r.code + ")" : "")], ["Visits", "visits"], ["Visitors", "visitors"], ["Avg visit", r => dur(r.avg_visit_seconds)], ["Conversions", "conversions"]]));
+    const tech = (title, rows) => L.push("## " + title, "", mdTable(rows, [[title.replace(/s$/, ""), r => r.name || "Not known"], ["Visits", "visits"], ["Visitors", "visitors"], ["Avg visit", r => dur(r.avg_visit_seconds)], ["Conversions", "conversions"]]));
+    tech("Devices", data.devices); tech("Browsers", data.browsers); tech("Systems", data.os);
+    L.push("## Languages", "", mdTable(data.languages, [["Language", r => r.name || "Not known"], ["Visits", "visits"], ["Visitors", "visitors"]]));
+    L.push("## Actions, goals and conversions (includes quiz, donate, sign-up, share events)", "", mdTable(data.events, [["Action", "name"], ["Is a goal", r => r.goal ? "yes" : "no"], ["Times", "count"], ["Visitors", "visitors"], ["% of visits", r => pct(T.visits ? r.visits / T.visits * 100 : 0)]]));
+    L.push("### Action details (property values, aggregated)", "", mdTable(data.event_props, [["Action", "name"], ["Property", "key"], ["Value", "value"], ["Count", "count"]]));
+    L.push("## Newsletters sent in this period", "", mdTable(data.newsletters, [["Sent", r => String(r.sent_at).slice(0, 16).replace("T", " ")], ["Subject", "subject"], ["Site", "site"], ["Delivered", "sent"], ["Failed", "failed"], ["Unsubscribes", "unsubscribes"], ["Visits from email", "visits"]]));
+    L.push("_Unsubscribes and email visits are counted from each send until the next one (max 7 days)._", "");
+    L.push("## How long visits last", "", mdTable(data.durations, [["Length", "label"], ["Visits", "visits"]]));
+    const D = ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"], cells = {};
+    (data.heatmap || []).forEach(c => { cells[c.dow + ":" + c.hour] = c.visits; });
+    const hrows = []; for (let d = 1; d <= 7; d++) { const o = { d: D[d - 1] }; for (let h = 0; h < 24; h++) o["h" + h] = cells[d + ":" + h] || 0; hrows.push(o); }
+    L.push("## When people visit (visits starting in each hour, " + TZ + ")", "", mdTable(hrows, [["Day", "d"], ...Array.from({ length: 24 }, (_, h) => [String(h), "h" + h])]));
+    return L.join("\n");
+  }
+  $("#exportAi").addEventListener("click", async e => {
+    const b = e.currentTarget;
+    if (!data) { $("#toast").textContent = "Wait for the report to load first."; return; }
+    b.disabled = true; b.textContent = "Preparing…";
+    try {
+      let sg = signupsData;
+      if (!sg) { const [f, t] = period(); try { sg = await rpc("analytics_signups", { p_site: state.site || null, p_from: f.toISOString(), p_to: t.toISOString(), p_tz: TZ }); } catch (_) {} }
+      const md = buildMarkdown(sg);
+      const a = document.createElement("a");
+      a.href = URL.createObjectURL(new Blob([md], { type: "text/markdown;charset=utf-8" }));
+      a.download = `analytics-${state.site || "all-sites"}-${isoDay(new Date())}.md`;
+      document.body.appendChild(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(a.href), 2000);
+      b.textContent = "Downloaded";
+    } catch (x) { $("#toast").textContent = "Export failed: " + x.message; b.textContent = "Download for AI"; }
+    setTimeout(() => { b.disabled = false; b.textContent = "Download for AI"; }, 1800);
+  });
 
   // ── Link builder ──────────────────────────────────────────────────────────
   function build() {
