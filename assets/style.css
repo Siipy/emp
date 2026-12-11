@@ -375,7 +375,7 @@ button:disabled { opacity: .6; cursor: wait; }
 .doc ul { padding-left: 1.1em; }
 .doc li { margin-bottom: 6px; }
 .doc strong { color: var(--ink); }
-.doc table { border-collapse: collapse; width: 100%; font-size: .9em; margin: 1em 0; }
+.doc table { border-collapse: collapse; width: 100%; font-size: .9em; margin: 1em 0; display: block; overflow-x: auto; }
 .doc th, .doc td { text-align: left; vertical-align: top; padding: 10px 12px 10px 0; border-bottom: 1px solid var(--rule); }
 .doc th { font-family: var(--f-mono); font-size: .72em; text-transform: uppercase; letter-spacing: .06em; color: var(--ink-3); font-weight: 400; }
 .doc .updated { color: var(--ink-3); }
