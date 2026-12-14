@@ -42,6 +42,8 @@ Deno.serve(async (req) => {
     const form = new URLSearchParams({
       mode: "payment",
       submit_type: "donate",
+      // Gifts aren't digital products, so they can't use Managed Payments (which needs a digital-goods tax code).
+      "managed_payments[enabled]": "false",
       "line_items[0][quantity]": "1",
       "line_items[0][price_data][currency]": currency,
       "line_items[0][price_data][unit_amount]": String(cents),
