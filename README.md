@@ -8,6 +8,8 @@ Plain static site for GitHub Pages: no build step, no dependencies.
 index.html          the homepage
 assets/style.css    styles
 assets/main.js      live mix, merit-order animation, MP lookup, sign-up form
+what-is-marginal-pricing.html, cheapest-power/   articles, linked from the homepage
+sitemap.xml         public pages for search engines (add new articles here)
 privacy.html        privacy policy
 unsubscribe.html    unsubscribe / delete
 admin/              private admin dashboard (see Membership)
