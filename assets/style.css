@@ -134,6 +134,7 @@ section { padding: clamp(80px, 14vh, 160px) var(--gutter) clamp(80px, 14vh, 160p
 .mix-callout { display: grid; grid-template-columns: auto 1fr; align-items: end; gap: clamp(16px, 3vw, 48px); margin-bottom: clamp(70px, 10vh, 110px); }
 .mix-big { font-family: var(--f-display); font-weight: 900; font-size: clamp(110px, 20vw, 300px); line-height: .78; margin: 0; color: var(--gas); font-variant-numeric: tabular-nums; }
 .mix-big .pct { font-size: .45em; vertical-align: top; margin-left: .04em; }
+.mix-big .num:empty + .pct { visibility: hidden; } /* nothing to show until the live figure arrives */
 .mix-copy { margin: 0 0 .6em; max-width: 22em; font-size: 1.1em; }
 @media (max-width: 720px) { .mix-callout { grid-template-columns: 1fr; } }
 
