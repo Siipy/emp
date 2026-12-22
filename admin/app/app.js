@@ -22,7 +22,7 @@
   const SITES = [
     { id: "emp",   name: "End Marginal Pricing", host: "endmarginalpricing.org", campaign: "end-marginal-pricing", color: "var(--emp)" },
     { id: "fe",    name: "Federalise Europe",    host: "federalise.eu",          campaign: "federalise-europe",    color: "var(--fe)" },
-    { id: "ns",    name: "Night Shift",          host: null,                     campaign: "night-shift",          color: "var(--ns)" },
+    { id: "ns",    name: "Build More Reactors",  host: null,                     campaign: "build-more-reactors",  color: "var(--ns)" },
     { id: "ascot", name: "Ascot Photography",    host: "ascotphotography.uk",    lead: "ascotvisuals",             color: "var(--ascot)" },
     { id: "dylan", name: "Dylan Alcoy",          host: "dylanalcoy.com",         lead: "dylanalcoy",               color: "var(--dylan)" },
   ];
@@ -378,7 +378,7 @@
     h += `<h2>Your sites <span class="more small"><a href="#traffic" data-go="traffic">Traffic ›</a></span></h2><div class="sites">`;
     for (const site of SITES) {
       const camp = M && site.campaign ? M.find(c => c.slug === site.campaign) : null;
-      if (site.campaign && M && !camp) continue; // campaign not set up yet (e.g. Night Shift before its SQL runs)
+      if (site.campaign && M && !camp) continue; // campaign not set up yet (e.g. Build More Reactors before its SQL runs)
       const host = site.host || (camp && camp.site) || "";
       const a = R && site.host ? (R.sites || []).find(s => s.host === site.host) : null;
       const sl = L && site.lead ? L.filter(l => (l.site || "ascotvisuals") === site.lead) : null;
