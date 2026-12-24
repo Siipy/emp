@@ -32,6 +32,9 @@ window.empDb = (function () {
     invites: code => rpc("invite_count", { p_code: code }),
     regions: () => rpc("campaign_region_map", { p_campaign: cfg.campaign }),
     count: () => rpc("campaign_star_count", { p_campaign: cfg.campaign }),
-    leave: token => rpc("leave_campaign", { p_token: token })
+    // remove_star() deletes the whole record, which is what the unsubscribe page promises.
+    // Databases from before star-signup.sql don't have it (404); there leave_campaign() deletes.
+    leave: token => rpc("remove_star", { p_token: token })
+      .catch(e => { if (e.message === "http-404") return rpc("leave_campaign", { p_token: token }); throw e; })
   };
 })();

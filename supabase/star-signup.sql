@@ -15,7 +15,8 @@
 -- • Double opt-in (Federalise Europe members only): a new member is emailed a link; their star counts
 --   on the map and they get the welcome email only after clicking it. Switch off with
 --   update internal_settings set value = 'off' where key = 'double_opt_in';
--- • Unsubscribing (any link: page, one-click header) now STOPS EMAILS and KEEPS THE STAR.
+-- • Unsubscribing from Federalise Europe (any link: page, one-click header) now STOPS EMAILS and KEEPS THE STAR.
+--   Unsubscribing from any other campaign deletes the record.
 -- • remove_star(token) deletes a person completely. A star-only person with no token asks for a link
 --   by email (request_star_removal) and the link carries the token.
 -- • The wording shown to the person and its version are stored in consent_text, as before.
@@ -202,7 +203,7 @@ revoke all on function public.confirm_membership(uuid) from public;
 grant execute on function public.confirm_membership(uuid) to anon, authenticated;
 
 -- ── Stop emails, keep the star ───────────────────────────────────────────────────────
--- Also used by the one-click unsubscribe header and the old name leave_campaign().
+-- Also used by leave_campaign() for Federalise Europe.
 create or replace function public.stop_emails(p_token uuid) returns boolean
 language plpgsql security definer set search_path = '' as $$
 declare v_campaign text; n int;
@@ -222,19 +223,32 @@ end $$;
 revoke all on function public.stop_emails(uuid) from public;
 grant execute on function public.stop_emails(uuid) to anon, authenticated;
 
--- Old name, used by the one-click unsubscribe function and old pages: now keeps the star.
+-- Used by the one-click unsubscribe function and by campaign unsubscribe pages.
+-- Federalise Europe: stops the emails and keeps the star, as its pages say.
+-- Every other campaign: deletes the record, as their pages and privacy policies promise.
 create or replace function public.leave_campaign(p_token uuid) returns boolean
-language sql security definer set search_path = '' as $$ select public.stop_emails(p_token) $$;
+language plpgsql security definer set search_path = '' as $$
+begin
+  if exists (select 1 from public.members where unsubscribe_token = p_token and campaign = 'federalise-europe') then
+    return public.stop_emails(p_token);
+  end if;
+  return public.remove_star(p_token);
+end $$;
 revoke all on function public.leave_campaign(uuid) from public;
 grant execute on function public.leave_campaign(uuid) to anon, authenticated;
 
 -- ── Remove the star completely ───────────────────────────────────────────────────────
 create or replace function public.remove_star(p_token uuid) returns boolean
 language plpgsql security definer set search_path = '' as $$
-declare n int;
+declare v_campaign text; n int;
 begin
-  delete from public.members where unsubscribe_token = p_token;
+  delete from public.members where unsubscribe_token = p_token returning campaign into v_campaign;
   get diagnostics n = row_count;
+  -- Outside Federalise Europe, deleting the record is how people unsubscribe, so count it (never who).
+  if n > 0 and v_campaign <> 'federalise-europe' and to_regclass('public.analytics_unsubscribes') is not null then
+    insert into public.analytics_unsubscribes (site)
+    values (coalesce((select c.site from public.campaigns c where c.slug = v_campaign), v_campaign));
+  end if;
   return n > 0;
 end $$;
 revoke all on function public.remove_star(uuid) from public;
