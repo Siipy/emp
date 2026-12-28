@@ -58,6 +58,8 @@ supabase/country.sql                member country: from Cloudflare's cf-ipcount
 supabase/region.sql                 optional UK region at sign-up, public region map function, admin breakdown (run once, after schema.sql)
 supabase/referrals.sql              invite links: each member's own code, who joined through it, invite_count() (run once; the same block is in schema.sql and country.sql)
 supabase/leaderboard.sql            referral badges and an opt-in top-inviters board for Federalise Europe (run once, after referrals.sql)
+supabase/star-signup.sql            star or member sign-ups for Federalise Europe, confirmation and removal links (see supabase/STAR-SIGNUP.md)
+supabase/limits.sql                 how many sign-ups, volunteer offers and removal emails one connection can send, and a daily limit on the visit counter (run last)
 supabase/functions/admin-email      preview, test send, send to list, reply, welcome emails (holds the Resend key)
 supabase/functions/inbound-email    Resend webhook: stores, forwards and acknowledges every email received
 supabase/functions/unsubscribe      one-click unsubscribe for the List-Unsubscribe header
@@ -65,7 +67,9 @@ supabase/functions/unsubscribe      one-click unsubscribe for the List-Unsubscri
 
 **Invite links:** after joining, the thank-you panel's Share, WhatsApp and Copy link buttons share `endmarginalpricing.org/?r=<code>`, a code made in the new member's browser. Friends who join from it are counted for them, and `?mine=<code>` shows the member that count. Needs `supabase/referrals.sql` (run once; Federalise Europe uses the same thing). Until it's run, sign-ups work as before: the site notices and falls back. The hero also has a Join button and shows the member count once it passes 50.
 
-**Member country:** for Federalise Europe, `join_campaign()` stores the two-letter country code Cloudflare puts on the sign-up request (`cf-ipcountry`). The IP address is never read or stored. The Overview tab shows the breakdown and the Members tab lets an admin set a country by hand. Before recording it for another campaign, add that campaign's slug in `join_campaign()` (in both `schema.sql` and `country.sql`) and update that site's privacy policy.
+**Member country:** for Federalise Europe, `join_campaign()` stores the two-letter country code Cloudflare puts on the sign-up request (`cf-ipcountry`). The IP address is never stored. The Overview tab shows the breakdown and the Members tab lets an admin set a country by hand. Before recording it for another campaign, add that campaign's slug in `join_campaign()` (in both `schema.sql` and `country.sql`) and update that site's privacy policy.
+
+**Limits:** `supabase/limits.sql` sets how much one connection can send through the forms, for every campaign. Over the limit, the site says it didn't work and to try again later. Signing people up at a stall or a talk, all on the same Wi-Fi? Raise the limit for the day: the lines to run are at the top of the file. The privacy policies mention the one-way code this keeps for a day, so update them if you change what it stores.
 
 Every email carries the member's link to `unsubscribe.html?t=<unsubscribe_token>` and a one-click List-Unsubscribe header; both delete the member.
 

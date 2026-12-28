@@ -850,6 +850,8 @@ dialog.codialog::backdrop{background:rgba(10,10,8,.55)}
     try { await rest(`members?id=eq.${b.dataset.del}`, { method: "DELETE" }); b.closest("tr").remove(); }
     catch (x) { b.disabled = false; err(x); }
   });
+  // One spreadsheet cell. The leading ' keeps text typed into a form from being read as a formula.
+  const csvCell = v => `"${String(v ?? "").replace(/^(?=[=+\-@\t\r])/, "'").replace(/"/g, '""')}"`;
   $("#mExport").addEventListener("click", async () => {
     const b = $("#mExport"); b.disabled = true;
     try {
@@ -858,8 +860,7 @@ dialog.codialog::backdrop{background:rgba(10,10,8,.55)}
         const page = await rest(`members?select=email,first_name,${countryCols ? "country," : ""}${typeCols ? "membership,confirmed_at," : ""}created_at,consented_at,consent_text&campaign=eq.${$("#mCampaign").value}&order=created_at.asc&offset=${o}&limit=1000`);
         all = all.concat(page); if (page.length < 1000) break;
       }
-      const cell = v => `"${String(v ?? "").replace(/"/g, '""')}"`;
-      const csv = ["email,first_name,country,type,confirmed_at,joined,consented_at,consent_text", ...all.map(r => [r.email, r.first_name, r.country, r.membership ? (r.membership === "star" ? "star-only" : r.confirmed_at ? "member" : "unconfirmed") : "", r.confirmed_at, r.created_at, r.consented_at, r.consent_text].map(cell).join(","))].join("\n");
+      const csv = ["email,first_name,country,type,confirmed_at,joined,consented_at,consent_text", ...all.map(r => [r.email, r.first_name, r.country, r.membership ? (r.membership === "star" ? "star-only" : r.confirmed_at ? "member" : "unconfirmed") : "", r.confirmed_at, r.created_at, r.consented_at, r.consent_text].map(csvCell).join(","))].join("\n");
       const a = document.createElement("a");
       a.href = URL.createObjectURL(new Blob([csv], { type: "text/csv" }));
       a.download = `${$("#mCampaign").value}-members-${new Date().toISOString().slice(0, 10)}.csv`;
@@ -967,8 +968,7 @@ dialog.codialog::backdrop{background:rgba(10,10,8,.55)}
         const page = await rest(`helpers?select=name,email,country,skills,message,created_at,consented_at,consent_text&campaign=eq.${$("#hCampaign").value}&order=created_at.asc&offset=${o}&limit=1000`);
         all = all.concat(page); if (page.length < 1000) break;
       }
-      const cell = v => `"${String(v ?? "").replace(/"/g, '""')}"`;
-      const csv = ["name,email,country,skills,message,joined,consented_at,consent_text", ...all.map(r => [r.name, r.email, r.country, skillList(r.skills), r.message, r.created_at, r.consented_at, r.consent_text].map(cell).join(","))].join("\n");
+      const csv = ["name,email,country,skills,message,joined,consented_at,consent_text", ...all.map(r => [r.name, r.email, r.country, skillList(r.skills), r.message, r.created_at, r.consented_at, r.consent_text].map(csvCell).join(","))].join("\n");
       const a = document.createElement("a");
       a.href = URL.createObjectURL(new Blob([csv], { type: "text/csv" }));
       a.download = `${$("#hCampaign").value}-helpers-${new Date().toISOString().slice(0, 10)}.csv`;
