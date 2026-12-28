@@ -172,6 +172,8 @@ function renderText(md: string) {
 }
 
 const UNSUB = "%%UNSUBSCRIBE_URL%%";
+// Only Federalise Europe keeps anything after someone unsubscribes (their star).
+const unsubLabel = (campaign: string) => campaign === "federalise-europe" ? "Unsubscribe from emails (your star stays on the map)" : "Unsubscribe and delete my details";
 const NAME_RE = /\{\{\s*first_name\s*(?:\|([^}]*))?\}\}/g;
 
 // personal: a one-to-one message (replies and outreach). Same header, colours and writing syntax, but no tagline,
@@ -208,14 +210,14 @@ ${personal
   : reason
   ? `${esc(reason)}<br><a href="https://${b.site}/privacy.html" style="color:inherit">Privacy policy</a> · <a href="mailto:${b.privacy}" style="color:inherit">${b.privacy}</a>`
   : `You're getting this because you joined ${esc(b.name)} at <a href="https://${b.site}" style="color:inherit">${b.site}</a>.<br>
-<a href="${UNSUB}" style="color:inherit;text-decoration:underline">Unsubscribe from emails (your star stays on the map)</a> · <a href="https://${b.site}/privacy.html" style="color:inherit">Privacy policy</a> · <a href="mailto:${b.privacy}" style="color:inherit">${b.privacy}</a>`}
+<a href="${UNSUB}" style="color:inherit;text-decoration:underline">${unsubLabel(campaign)}</a> · <a href="https://${b.site}/privacy.html" style="color:inherit">Privacy policy</a> · <a href="mailto:${b.privacy}" style="color:inherit">${b.privacy}</a>`}
 </td></tr></table></td></tr></table></body></html>`;
   const text = personal
     ? `${renderText(body)}${personal.quote && personal.quote.text.trim()
       ? `\n\nOn ${personal.quote.when}, ${personal.quote.who} wrote:\n${personal.quote.text.trim().slice(0, 6000).split("\n").map((l) => "> " + l).join("\n")}` : ""}\n\n—\n${b.name} · ${b.site}`
     : `${renderText(body)}\n\n${b.signoff}\n\n—\n${reason
     ? `${reason}\nPrivacy: https://${b.site}/privacy.html · ${b.privacy}`
-    : `You're getting this because you joined ${b.name} at ${b.site}.\nUnsubscribe from emails (your star stays on the map): ${UNSUB}\nPrivacy: https://${b.site}/privacy.html`}`;
+    : `You're getting this because you joined ${b.name} at ${b.site}.\n${unsubLabel(campaign)}: ${UNSUB}\nPrivacy: https://${b.site}/privacy.html`}`;
   return { html, text, brand: b };
 }
 

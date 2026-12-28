@@ -9,3 +9,4 @@ Notes
 - Double opt-in applies to Federalise Europe members only. Switch off: `update internal_settings set value='off' where key='double_opt_in';`
 - Do not re-run `analytics.sql`, `schema.sql`, `country.sql`, `referrals.sql` or `region.sql` afterwards without re-running `star-signup.sql` (they restore older versions of join_campaign / leave_campaign).
 - Admin → Members still lists everyone; the newsletter count and send now include only confirmed members.
+- Unsubscribing keeps the star for Federalise Europe only. For every other campaign it deletes the record. If `star-signup.sql` was run before that was fixed, run `unsubscribe-deletes.sql` once, then redeploy `admin-email` and `unsubscribe` for the matching email wording.

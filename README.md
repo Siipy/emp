@@ -41,7 +41,7 @@ unsubscribe.html      one-click unsubscribe that deletes the member's record
 
 **Setup, once:** in Supabase open SQL Editor, paste `supabase/schema.sql`, Run. Then put the Project URL and publishable key in `assets/config.js`. Until both are set, the form says sign-ups open soon and saves nothing.
 
-**How it's locked down:** row-level security is on with no policies, and the public key has no table access at all. It can only call `join_campaign` (adds a member; silently ignores duplicates so it never reveals who has signed up) and `leave_campaign` (deletes the member holding a secret unsubscribe token). Never put the secret / service_role key in this repo.
+**How it's locked down:** row-level security is on with no policies, and the public key has no table access at all. It can only call `join_campaign` (adds a member; silently ignores duplicates so it never reveals who has signed up) and `remove_star` (deletes the member holding a secret unsubscribe token), plus a few counts. Never put the secret / service_role key in this repo.
 
 **Shared with other campaigns:** one Supabase project holds every campaign's list. Each row has a `campaign` (this site is `end-marginal-pricing`); someone on two lists has two rows, each with its own consent and unsubscribe token. To add a campaign, add it to the `insert into public.campaigns` lines at the bottom of `schema.sql` and re-run it.
 
