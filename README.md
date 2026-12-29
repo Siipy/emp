@@ -9,6 +9,7 @@ index.html          the homepage
 assets/style.css    styles
 assets/main.js      live mix, merit-order animation, MP lookup, sign-up form
 what-is-marginal-pricing.html, cheapest-power/   articles, linked from the homepage
+price-cap/          energy price cap explainer. The parts between "cap:" comments change with every cap
 sitemap.xml         public pages for search engines (add new articles here)
 privacy.html        privacy policy
 unsubscribe.html    unsubscribe / delete
