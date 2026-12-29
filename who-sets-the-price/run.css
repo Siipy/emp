@@ -6,7 +6,7 @@
 
 /* ---------- One screen: words, stage, controls ---------- */
 .desk {
-  padding: 0; display: grid; min-height: calc(100svh - 57px); grid-template-columns: minmax(0, 1fr);
+  padding: 0; display: grid; min-height: calc(100vh - 57px); min-height: calc(100svh - 57px); grid-template-columns: minmax(0, 1fr);
   grid-template-rows: auto minmax(190px, 1fr) auto; user-select: none; -webkit-user-select: none; touch-action: manipulation;
 }
 /* Every step's words share one cell, so it is always as tall as the longest and the stage never jumps. */
