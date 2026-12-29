@@ -222,6 +222,13 @@ ${personal
 }
 
 // inviteCode: undefined = previews and tests (shows an example link), null = member has none (the link goes to the plain site).
+// Names typed into the sign-up forms go in emails only if they look like a name (letters, spaces, . ' -).
+// Anything else, such as a web address or a number, gets the fallback word instead.
+function typedName(s: string | null) {
+  const n = (s || "").trim();
+  return /^[\p{L}\p{M} .'’-]{1,40}$/u.test(n) && !/\.\p{L}{2}/u.test(n) ? n : null;
+}
+
 function personalise(s: string, firstName: string | null, unsubUrl: string, isHtml: boolean, inviteCode?: string | null) {
   let out = s;
   if (inviteCode === null) out = out.replace(/[?&](?:r|mine)=\{\{\s*invite_code\s*\}\}/g, "");
@@ -320,8 +327,8 @@ async function runBroadcast(sendId: string, campaign: string, subject: string, h
           try {
             await brevo({
               sender: BREVO_SENDER, replyTo: { email: brand.replyTo }, to: [{ email: m.email }], subject,
-              htmlContent: personalise(html, m.first_name, u.page, true),
-              textContent: personalise(text, m.first_name, u.page, false),
+              htmlContent: personalise(html, typedName(m.first_name), u.page, true),
+              textContent: personalise(text, typedName(m.first_name), u.page, false),
               headers: u.headers,
             });
             sent++;
@@ -336,8 +343,8 @@ async function runBroadcast(sendId: string, campaign: string, subject: string, h
           const u = unsubLinks(campaign, m.unsubscribe_token);
           return {
             from, reply_to: brand.replyTo, to: [m.email], subject,
-            html: personalise(html, m.first_name, u.page, true),
-            text: personalise(text, m.first_name, u.page, false),
+            html: personalise(html, typedName(m.first_name), u.page, true),
+            text: personalise(text, typedName(m.first_name), u.page, false),
             headers: u.headers,
           };
         });
@@ -579,13 +586,26 @@ async function starMail(req: Request, action: string, p: Record<string, unknown>
   await requireDatabaseKey(req);
   const id = String(p.member_id || "");
   if (!/^[0-9a-f-]{36}$/i.test(id)) throw new HttpError(400, "Bad member id");
-  const [m]: (WelcomeMember & { membership: string; confirmed_at: string | null })[] =
-    await db(`members?id=eq.${id}&select=${MEMBER_COLS},membership,confirmed_at`);
+  const [m]: (WelcomeMember & { membership: string; confirmed_at: string | null; pending_since?: string | null })[] =
+    await db(`members?id=eq.${id}&select=${MEMBER_COLS},membership,confirmed_at${action === "confirm_email" ? ",pending_since" : ""}`);
   if (!m || !BRANDS[m.campaign]) return json({ ok: true, skipped: "gone" });
   const b = BRANDS[m.campaign];
   let subject: string, preheader: string, body: string, reason: string;
-  if (action === "confirm_email") {
-    if (m.confirmed_at || m.membership !== "member") return json({ ok: true, skipped: "nothing to confirm" });
+  if (action === "confirm_email" && m.membership === "star") {
+    // Already on the map without emails: check with the owner of the address before adding any.
+    if (!m.pending_since) return json({ ok: true, skipped: "nothing to confirm" });
+    subject = "Do you want campaign emails from us?";
+    preheader = "One click to start getting them. If you don't click, nothing changes.";
+    body = `# One click to get campaign emails, {{first_name|friend}}.
+
+Someone, hopefully you, entered this email address on ${b.site} and asked for campaign updates. You're already on our map without emails, so we're checking with you first. Members who choose emails hear from us about every two weeks.
+
+[button: Yes, send me emails](https://${b.site}/confirm.html?t=${m.unsubscribe_token})
+
+If this wasn't you, or you've changed your mind, ignore this email. Your star stays on the map and we won't send you campaign emails.`;
+    reason = "You're getting this once because this email address was entered on our sign-up form.";
+  } else if (action === "confirm_email") {
+    if (m.confirmed_at) return json({ ok: true, skipped: "nothing to confirm" });
     subject = "Please confirm your email to become a member";
     preheader = "One click, and your star joins the map and the list.";
     body = `# Confirm your email, {{first_name|friend}}.
@@ -611,7 +631,7 @@ If this wasn't you, ignore this email and nothing changes.`;
   const { html, text } = renderEmail(m.campaign, subject, preheader, body, reason);
   await resend("/emails", {
     from: b.welcomeFrom, reply_to: b.replyTo, to: [m.email], subject,
-    html: personalise(html, m.first_name, "", true), text: personalise(text, m.first_name, "", false),
+    html: personalise(html, typedName(m.first_name), "", true), text: personalise(text, typedName(m.first_name), "", false),
   }, `${action}-${id}-${Math.floor(Date.now() / 600000)}`);
   return json({ ok: true });
 }
@@ -676,11 +696,11 @@ async function sendWelcome(m: WelcomeMember, idempotencyKey: string): Promise<"s
     if (!w || !w.enabled || !BRANDS[m.campaign]) { await mark({ welcome_status: "off" }); return "off"; }
     const { html, text, brand } = renderEmail(m.campaign, w.subject, w.preheader || "", w.body);
     const u = unsubLinks(m.campaign, m.unsubscribe_token);
-    const subject = personalise(w.subject, m.first_name, u.page, false);
+    const subject = personalise(w.subject, typedName(m.first_name), u.page, false);
     await resend("/emails", {
       from: brand.welcomeFrom, reply_to: brand.replyTo, to: [m.email], subject,
-      html: personalise(html, m.first_name, u.page, true),
-      text: personalise(text, m.first_name, u.page, false),
+      html: personalise(html, typedName(m.first_name), u.page, true),
+      text: personalise(text, typedName(m.first_name), u.page, false),
       headers: u.headers,
     }, idempotencyKey);
     await mark({ welcome_status: "sent", welcomed_at: new Date().toISOString(), welcome_error: null });
@@ -734,8 +754,8 @@ async function seriesRun(req: Request) {
     try {
       const { html, text, brand } = renderEmail(m.campaign, t.subject, t.preheader || "", t.body);
       const u = unsubLinks(m.campaign, m.unsubscribe_token);
-      const subject = personalise(t.subject, m.first_name, u.page, false, m.invite_code);
-      const h = personalise(html, m.first_name, u.page, true, m.invite_code), x = personalise(text, m.first_name, u.page, false, m.invite_code);
+      const subject = personalise(t.subject, typedName(m.first_name), u.page, false, m.invite_code);
+      const h = personalise(html, typedName(m.first_name), u.page, true, m.invite_code), x = personalise(text, typedName(m.first_name), u.page, false, m.invite_code);
       if (useBrevo) {
         await brevo({ sender: BREVO_SENDER, replyTo: { email: brand.replyTo }, to: [{ email: m.email }], subject, htmlContent: h, textContent: x, headers: u.headers });
       } else {

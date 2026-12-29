@@ -2,7 +2,7 @@
 -- "Add my star and become a member" (map + campaign emails, confirmed by email first).
 --
 -- Run in Supabase: Dashboard → SQL Editor → New query → paste → Run. Safe to run again.
--- Order: (1) run this file, (2) deploy the admin-email function from this branch,
+-- Order: (1) run this file, (2) deploy the admin-email function,
 -- then the confirmation email works. Until step 2 a new member's confirmation email
 -- is not sent (they can sign up again after 10 minutes and it is re-sent).
 -- Run AFTER schema.sql, welcome.sql and analytics.sql (and after country.sql / referrals.sql / region.sql:
@@ -15,6 +15,9 @@
 -- • Double opt-in (Federalise Europe members only): a new member is emailed a link; their star counts
 --   on the map and they get the welcome email only after clicking it. Switch off with
 --   update internal_settings set value = 'off' where key = 'double_opt_in';
+-- • Someone already on the map without emails (a star, or a member who unsubscribed) is asked by email first:
+--   their record stays exactly as it is until they click the link. The one exception is the "send me emails too"
+--   button shown straight after signing up, which adds the emails at once.
 -- • Unsubscribing from Federalise Europe (any link: page, one-click header) now STOPS EMAILS and KEEPS THE STAR.
 --   Unsubscribing from any other campaign deletes the record.
 -- • remove_star(token) deletes a person completely. A star-only person with no token asks for a link
@@ -28,6 +31,9 @@ alter table public.members add column if not exists confirmed_at      timestampt
 alter table public.members add column if not exists confirm_sent_at   timestamptz;
 alter table public.members add column if not exists removal_sent_at   timestamptz;
 alter table public.members add column if not exists emails_stopped_at timestamptz;
+-- A star who asked for emails and hasn't clicked the link yet: when they asked, and the wording they agreed to.
+alter table public.members add column if not exists pending_since        timestamptz;
+alter table public.members add column if not exists pending_consent_text text;
 alter table public.members drop constraint if exists membership_kind;
 alter table public.members add  constraint membership_kind check (membership in ('star', 'member'));
 
@@ -82,13 +88,16 @@ exception when others then
 end $$;
 revoke all on function public.send_welcome_now(uuid, text) from public, anon, authenticated;
 
--- Confirmation email (at most one every 10 minutes per person).
+-- Confirmation email: at most one every 10 minutes for a new member. For someone already on the map,
+-- join_campaign() below allows one a day.
 create or replace function public.send_confirm_now(p_id uuid)
 returns void language plpgsql security definer set search_path = '' as $$
 begin
   update public.members set confirm_sent_at = now()
-   where id = p_id and confirmed_at is null and membership = 'member'
-     and (confirm_sent_at is null or confirm_sent_at < now() - interval '10 minutes');
+   where id = p_id
+     and ((membership = 'member' and confirmed_at is null
+           and (confirm_sent_at is null or confirm_sent_at < now() - interval '10 minutes'))
+       or (membership = 'star' and pending_since is not null));
   if found then perform public.call_admin_email('confirm_email', p_id); end if;
 exception when others then null;
 end $$;
@@ -131,6 +140,7 @@ declare
   c    text;
   src  text;
   own  text := case when p_invite_code ~ '^[a-z0-9]{8,16}$' then p_invite_code end;
+  sent text := own;   -- the code as the page sent it
   by_  text := case when p_invited_by  ~ '^[a-z0-9]{8,16}$' then p_invited_by  end;
   kind text := case when p_membership = 'star' then 'star' else 'member' end;
   doi  boolean := false;
@@ -162,17 +172,27 @@ begin
           kind, conf)
   on conflict (campaign, (lower(email))) do nothing;
 
-  -- Already on the map as a star and now choosing to become a member: upgrade them (needs confirmation too).
   if kind = 'member' then
-    select id, membership, confirmed_at into v from public.members where campaign = p_campaign and lower(email) = em;
-    if v.membership = 'star' then
+    select id, membership, confirmed_at, emails_stopped_at, invite_code, created_at into v
+      from public.members where campaign = p_campaign and lower(email) = em;
+    if v.membership = 'star' and p_campaign = 'federalise-europe'
+       and (doi or v.emails_stopped_at is not null or v.created_at < now() - interval '1 hour'
+            or sent is null or v.invite_code is distinct from sent) then
+      -- Already on the map without emails. Nothing changes until they click the link we email them.
+      -- The answer to the page is the same as for a new sign-up, so it never shows who is on the list.
+      update public.members set pending_since = now(), pending_consent_text = btrim(p_consent_text)
+       where id = v.id and (pending_since is null or pending_since < now() - interval '1 day');
+      if found then perform public.send_confirm_now(v.id); end if;
+    elsif v.membership = 'star' then
+      -- "Send me emails too", pressed on the same page straight after signing up (it sends the code that sign-up made).
       update public.members set membership = 'member', consent_text = btrim(p_consent_text), consented_at = now(),
-             emails_stopped_at = null, confirmed_at = conf, confirm_sent_at = null,
-             welcome_status = case when conf is null then 'awaiting' else 'pending' end
+             emails_stopped_at = null, confirmed_at = now(), confirm_sent_at = null,
+             pending_since = null, pending_consent_text = null, welcome_status = 'pending'
        where id = v.id;
-      if conf is not null then perform public.send_welcome_now(v.id, p_campaign); end if;
+      perform public.send_welcome_now(v.id, p_campaign);
+    elsif doi and v.confirmed_at is null then
+      perform public.send_confirm_now(v.id);
     end if;
-    if doi and v.confirmed_at is null then perform public.send_confirm_now(v.id); end if;
   end if;
 
   if by_ is not null then
@@ -191,8 +211,19 @@ create or replace function public.confirm_membership(p_token uuid) returns boole
 language plpgsql security definer set search_path = '' as $$
 declare v record;
 begin
-  select id, campaign, confirmed_at, membership into v from public.members where unsubscribe_token = p_token;
-  if not found or v.membership <> 'member' then return false; end if;
+  select id, campaign, confirmed_at, membership, pending_since, pending_consent_text into v
+    from public.members where unsubscribe_token = p_token;
+  if not found then return false; end if;
+  if v.membership = 'star' then
+    -- On the map without emails: only if they asked for emails in the last 30 days.
+    if v.pending_since is null or v.pending_since < now() - interval '30 days' then return false; end if;
+    update public.members set membership = 'member', consent_text = v.pending_consent_text, consented_at = now(),
+           confirmed_at = now(), emails_stopped_at = null, pending_since = null, pending_consent_text = null,
+           welcome_status = 'pending'
+     where id = v.id;
+    perform public.send_welcome_now(v.id, v.campaign);
+    return true;
+  end if;
   if v.confirmed_at is null then
     update public.members set confirmed_at = now(), welcome_status = 'pending' where id = v.id;
     perform public.send_welcome_now(v.id, v.campaign);
@@ -301,13 +332,45 @@ $$;
 revoke all on function public.campaign_star_count(text) from public;
 grant execute on function public.campaign_star_count(text) to anon, authenticated;
 
+-- ── When a record is deleted, forget the person in the invite counts too ─────────────
+-- invite_joins keeps a fingerprint of each invited person's email, so nobody is counted twice. When their record goes
+-- (deleted by them, by you or by the tidy-up below), the fingerprint goes with it. The inviter's total stays the same.
+create or replace function public.forget_invited() returns trigger
+language plpgsql security definer set search_path = '' as $$
+begin
+  update public.invite_joins set email_hash = 'left-' || gen_random_uuid()
+   where email_hash = encode(extensions.digest(lower(old.email) || ':' || code, 'sha256'), 'hex')
+     and (code = old.invited_by
+          or not exists (select 1 from public.members where lower(email) = lower(old.email)));   -- still on another list
+  return null;
+end $$;
+revoke all on function public.forget_invited() from public, anon, authenticated;
+drop trigger if exists members_forget_invited on public.members;
+create trigger members_forget_invited after delete on public.members
+  for each row execute function public.forget_invited();
+
+-- The same for people whose record was deleted before this was added.
+update public.invite_joins j set email_hash = 'left-' || gen_random_uuid()
+ where j.email_hash not like 'left-%'
+   and not exists (select 1 from public.members m
+                    where j.email_hash = encode(extensions.digest(lower(m.email) || ':' || j.code, 'sha256'), 'hex'));
+
 -- Unconfirmed sign-ups older than 30 days are deleted (we never had a lawful basis to keep them).
+-- Someone who was already on the map before they asked for emails keeps their star: only the request is dropped.
 -- Run by hand, or schedule with pg_cron: select public.purge_unconfirmed();
 create or replace function public.purge_unconfirmed() returns integer
 language plpgsql security definer set search_path = '' as $$
 declare n int;
 begin
-  delete from public.members where membership = 'member' and confirmed_at is null and created_at < now() - interval '30 days';
+  update public.members set pending_since = null, pending_consent_text = null
+   where pending_since < now() - interval '30 days';
+  -- consented_at is later than created_at only for people who were a star first.
+  update public.members set membership = 'star', welcome_status = 'off'
+   where campaign = 'federalise-europe' and membership = 'member' and confirmed_at is null
+     and consented_at > created_at and consented_at < now() - interval '30 days';
+  delete from public.members
+   where membership = 'member' and confirmed_at is null and created_at < now() - interval '30 days'
+     and not (campaign = 'federalise-europe' and consented_at > created_at);
   get diagnostics n = row_count; return n;
 end $$;
 revoke all on function public.purge_unconfirmed() from public, anon, authenticated;
