@@ -1,0 +1,99 @@
+<!doctype html>
+<html lang="en-GB">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Who sets the price? Run Britain's electricity for an hour · End Marginal Pricing</title>
+  <meta name="description" content="Switch on wind, solar, nuclear and gas until the lights are on, then see who sets the price for everyone. It takes about a minute.">
+  <link rel="canonical" href="https://endmarginalpricing.org/who-sets-the-price/">
+  <meta property="og:title" content="You're in charge of Britain's power for an hour.">
+  <meta property="og:description" content="Keep the lights on, then find out who sets the price. It takes about a minute.">
+  <meta property="og:type" content="website">
+  <meta property="og:url" content="https://endmarginalpricing.org/who-sets-the-price/">
+  <meta property="og:image" content="https://endmarginalpricing.org/assets/og-who-sets-the-price.png">
+  <meta property="og:image:width" content="1200">
+  <meta property="og:image:height" content="630">
+  <meta property="og:image:alt" content="A row of 33 blocks of power. Nine are gas, and gas sets the price of all 33.">
+  <meta name="twitter:card" content="summary_large_image">
+  <meta name="theme-color" content="#f1ece2">
+  <link rel="icon" href="/assets/icons/favicon.svg" type="image/svg+xml">
+  <link rel="icon" href="/assets/icons/favicon-32.png" type="image/png" sizes="32x32">
+  <link rel="icon" href="/assets/icons/favicon-16.png" type="image/png" sizes="16x16">
+  <link rel="apple-touch-icon" href="/assets/icons/apple-touch-icon.png">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Big+Shoulders+Display:wght@500;700;900&family=Newsreader:ital,opsz,wght@0,6..72,400;0,6..72,600;1,6..72,400&family=JetBrains+Mono:wght@400;600&family=Archivo+Black&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="/assets/style.css">
+  <link rel="stylesheet" href="/who-sets-the-price/run.css">
+  <script src="/assets/analytics.js" defer></script>
+</head>
+<body>
+  <div class="grain" aria-hidden="true"></div>
+  <header class="masthead">
+    <a href="/" class="wordmark" aria-label="End Marginal Pricing, home"><svg class="wm-mark" viewBox="-2 0 34 34" aria-hidden="true"><polygon points="15,2 30,2 30,30 11,30" fill="#1f7a4a"/><polygon class="wm-slice" points="2,6 12,6 8.6,32 2,32" fill="#e5560f"/></svg><span class="wm-text">End Marginal Pricing</span></a>
+    <nav><a href="/#act" class="nav-cta" data-home data-track="Take action click" data-track-place="price game header">Take action</a></nav>
+  </header>
+
+  <main id="top">
+    <!-- 1. THE HOUR: five short steps on one stage. Each step's words live here; run.js shows one at a time. -->
+    <section class="desk" id="desk" data-step="power" aria-label="Run Britain's electricity market for an hour">
+      <div class="desk-copy">
+        <div class="say" data-when="power">
+          <h1 data-hint="start">Keep Britain's lights on.</h1>
+          <p data-hint="start">An average hour needs 33 gigawatts (GW). Imports, biomass and hydro are giving 8. Flip the switches to find the rest.</p>
+          <h2 data-hint="short" hidden>Still 9 GW short.</h2>
+          <p data-hint="short" hidden>That's all the wind, sun and nuclear there is this hour. Only gas is left.</p>
+        </div>
+        <div class="say" data-when="guess" hidden>
+          <h2>Lights on. Now the bill.</h2>
+          <p>Gas made 9 of the 33 blocks, and costs £81 per MWh to run. How many blocks get paid £81?</p>
+        </div>
+        <div class="say" data-when="market" hidden>
+          <h2 data-answer="wrong">It's all 33.</h2>
+          <h2 data-answer="right" hidden>Yes. All 33.</h2>
+          <p>The last plant switched on sets the price for everyone. Wind costs a few pounds to run. It gets £81 too.</p>
+        </div>
+        <div class="say" data-when="spike" hidden>
+          <h2>Gas went up. So did everything.</h2>
+          <p>By November 2026 gas cost 2.5 times what it did in 2025. The wind farm changed nothing, and got £200.</p>
+        </div>
+        <div class="say" data-when="cut" hidden>
+          <h2>Now gas only prices gas.</h2>
+          <p>Wind, solar and nuclear get a fixed £80, agreed in advance. When the market pays more, they hand the extra back.</p>
+        </div>
+        <div class="say" data-when="result" hidden>
+          <h2>Gas made 9. It priced all 33.</h2>
+          <p><span id="youSaid"></span> With clean power on fixed prices, that November hour costs £1.9m less.</p>
+        </div>
+      </div>
+
+      <div class="stage-wrap">
+        <svg class="stage" id="stage" role="img" aria-label="Britain's power stations side by side. Width is how much each makes, height is the price it is paid."></svg>
+      </div>
+
+      <div class="desk-foot">
+        <p class="money" id="money" hidden><span class="mono">This hour costs</span><b id="moneyNow">£0</b><span class="mono was" id="moneyWas"></span></p>
+
+        <div class="act-row switches" data-when="power" role="group" aria-label="Power stations">
+          <button type="button" class="sw solar" role="switch" aria-checked="false" data-src="solar"><span class="sw-name">Solar</span><span class="sw-gw">2<small>GW</small></span><span class="sw-cost">£0 to run</span></button>
+          <button type="button" class="sw wind" role="switch" aria-checked="false" data-src="wind"><span class="sw-name">Wind</span><span class="sw-gw">10<small>GW</small></span><span class="sw-cost">£1–6 to run</span></button>
+          <button type="button" class="sw nuclear" role="switch" aria-checked="false" data-src="nuclear"><span class="sw-name">Nuclear</span><span class="sw-gw">4<small>GW</small></span><span class="sw-cost">£10 to run</span></button>
+          <button type="button" class="sw gas" role="switch" aria-checked="false" data-src="gas"><span class="sw-name">Gas</span><span class="sw-gw">9<small>GW</small></span><span class="sw-cost">£81 to run</span></button>
+        </div>
+        <div class="act-row guesses" data-when="guess" role="group" aria-label="Your guess" hidden>
+          <button type="button" data-guess="9">Just the 9</button>
+          <button type="button" data-guess="half">About half</button>
+          <button type="button" data-guess="33">All 33</button>
+        </div>
+        <div class="act-row" data-when="market" hidden><button type="button" class="go go-gas" data-go="spike">Now put gas up</button></div>
+        <div class="act-row" data-when="spike" hidden><button type="button" class="go go-cut" data-go="cut">Cut the link to gas</button></div>
+        <div class="act-row" data-when="cut" hidden><button type="button" class="go" data-go="result">See your result</button></div>
+        <div class="act-row result" data-when="result" hidden></div>
+      </div>
+      <p class="vh" id="runSay" aria-live="polite"></p>
+    </section>
+  </main>
+
+  <script src="/who-sets-the-price/run.js" defer></script>
+</body>
+</html>
