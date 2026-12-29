@@ -38,9 +38,10 @@
   <main id="top">
     <!-- 1. THE HOUR: short steps on one stage. The words live here; run.js shows one step at a time. -->
     <section class="desk" id="desk" data-step="power" aria-label="Run Britain's electricity market for an hour">
+      <h1 class="vh">Who sets the price? Run Britain's electricity for an hour</h1>
       <div class="desk-copy">
         <div class="say" data-when="power">
-          <div data-hint="start"><h1>Keep Britain's lights on.</h1><p>An average hour takes 33 gigawatts (GW), one per block. Imports, biomass and hydro give 8. Flip the switches to find the rest.</p></div>
+          <div data-hint="start"><h2>Keep Britain's lights on.</h2><p>An average hour takes 33 gigawatts (GW), one per block. Imports, biomass and hydro give 8. Flip the switches to find the rest.</p></div>
           <div data-hint="short" hidden><h2>Still 9 GW short.</h2><p>That's all the wind, sun and nuclear there is this hour. Only gas is left.</p></div>
         </div>
         <div class="say" data-when="guess" hidden>
@@ -102,7 +103,6 @@
     </section>
     <!-- The picture people share. Shown here only on phones that can't pass a file to the share sheet. -->
     <dialog class="shot" id="shot" aria-label="Your result as a picture">
-      <img id="shotImg" width="1080" height="1350" alt="A poster. I ran Britain's electricity for an hour. Gas made 9 of the 33 blocks and set the price of all 33.">
       <p class="mono">Press and hold the picture to save it, or take a screenshot.</p>
       <button type="button" id="shotClose">Close</button>
     </dialog>

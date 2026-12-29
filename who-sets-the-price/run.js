@@ -47,7 +47,7 @@
     moneyRaf = requestAnimationFrame(go);
   }
 
-  const read = n => $$("h1, h2, p", n).filter(x => !x.closest("[hidden]")).map(x => x.innerHTML.replace(/<br>/g, " ").replace(/<[^>]+>/g, "")).join(" "); // for screen readers
+  const read = n => $$("h2, p", n).filter(x => !x.closest("[hidden]")).map(x => x.innerHTML.replace(/<br>/g, " ").replace(/<[^>]+>/g, "")).join(" "); // for screen readers
   function speak(next) { $$(".say").forEach(n => { n.hidden = n.dataset.when !== next; }); }
   function show(next) {
     const hadFocus = desk.contains(document.activeElement);
@@ -145,7 +145,9 @@
   // On Android, apps like Instagram open links in a browser of their own that can't share a file, and may not save one.
   const shot = $("#shot");
   function showPicture() {
-    $("#shotImg").src = card().toDataURL("image/png");
+    const img = $("img", shot) || shot.insertBefore(new Image(), shot.firstChild);
+    img.alt = "A poster. I ran Britain's electricity for an hour. Gas made 9 of the 33 blocks and set the price of all 33.";
+    img.src = card().toDataURL("image/png");
     if (shot.showModal) shot.showModal(); else shot.setAttribute("open", "");
   }
   $("#shotClose").addEventListener("click", () => { if (shot.close) shot.close(); else shot.removeAttribute("open"); });
