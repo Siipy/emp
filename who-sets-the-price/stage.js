@@ -133,7 +133,7 @@ window.PriceStage = (() => {
       PLANTS.forEach(p => {
         const n = this.names[p.id] = make("text", { class: "name", "text-anchor": "middle" }, this.gTrack);
         n.textContent = p.label;
-        this.count[p.id] = make("text", { class: "count-in", "text-anchor": "middle" }, this.gEnd);
+        this.count[p.id] = make("text", { class: "count-in " + p.id, "text-anchor": "middle" }, this.gEnd);
         const t = this.tag[p.id]; t.g = make("g", { class: "tag " + p.id }, this.gTags);
         t.r = make("rect", { x: -23, y: 0, width: 46, height: 23 }, t.g);
         t.x = make("text", { x: 0, y: 18.5, "text-anchor": "middle" }, t.g);
@@ -159,6 +159,7 @@ window.PriceStage = (() => {
       const W = this.W = Math.max(280, b.width), H = this.H = Math.max(140, b.height);
       this.svg.setAttribute("viewBox", `0 0 ${W} ${H}`);
       const small = this.small = W < 560;
+      this.svg.classList.toggle("is-wide", !small);                    // bigger print, in run.css
       this.left = small ? 32 : 46;                                    // room for the £ axis
       this.u = (W - this.left) / this.span;
       this.foot = this.real ? (small ? 15 : 20) : small ? 34 : 46;
@@ -175,6 +176,7 @@ window.PriceStage = (() => {
         const y = f1(this.y(v));
         make("line", { x1: this.left, x2: W, y1: y, y2: y }, this.gTicks);
         make("text", { x: this.left - 5, y: y + 3.5, "text-anchor": "end" }, this.gTicks).textContent = "£" + v;
+        if (v + this.every > this.top) make("text", { x: this.left - 5, y: y + (small ? 14 : 17), "text-anchor": "end" }, this.gTicks).textContent = "/MWh";
       }
     }
     x(gw) { const f = this.fold.v; return blend(this.left, this.edge, f) + gw * blend(this.u, this.uEnd, f); }
@@ -400,5 +402,5 @@ window.PriceStage = (() => {
     }
   }
 
-  return { Stage, Spring, PLANTS, paint, make, put, words, clamp, blend, f1, calm };
+  return { Stage, PLANTS, sculpt, paint, make, put, words, clamp, f1, calm };
 })();

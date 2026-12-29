@@ -31,7 +31,7 @@
   /* ---------- Two years on one line ---------- */
   const wrap = $("#timeline"), svg = $("#line"), pick = $("#dayPick"), L = 34, R = 10, TOP = 370; // px kept clear at each end, £ at the top
   let W = 0, H = 0, parts;
-  const X = i => L + i / (n - 1) * (W - L - R), Y = p => H - 20 - p / TOP * (H - 26);
+  const X = i => L + i / (n - 1) * (W - L - R), Y = p => H - 24 - p / TOP * (H - 30);
   function plot() {
     const b = wrap.getBoundingClientRect(); W = Math.max(280, b.width); H = Math.max(90, b.height);
     svg.setAttribute("viewBox", `0 0 ${W} ${H}`); svg.replaceChildren();
@@ -44,7 +44,8 @@
       text(f1(X(i) + 4), H - 5, t.getUTCMonth() ? t.toLocaleDateString("en-GB", { month: "short", timeZone: "UTC" }) : String(t.getUTCFullYear()));
     }
     parts = { market: make("path", { class: "l-market" }, svg), fixed: make("path", { class: "l-fixed" }, svg) };
-    parts.head = make("line", { class: "l-head", y1: 2, y2: f1(Y(0)) }, svg);
+    parts.head = make("line", { class: "l-head", y2: f1(Y(0)) }, svg);
+    parts.grip = make("rect", { class: "l-grip", width: 12, height: 20, y: f1(Y(0) - 10) }, svg);
     parts.b = make("circle", { class: "l-dot is-fixed", r: 5 }, svg); parts.a = make("circle", { class: "l-dot", r: 5 }, svg);
     const path = f => "M" + d.price.map((_, i) => `${f1(X(i))} ${f1(Y(f(i)))}`).join("L");
     put(parts.market, { d: path(i => d.price[i] / 10) });
@@ -52,9 +53,9 @@
   }
   function lines() { wrap.classList.toggle("is-on", on); put(parts.fixed, { d: on ? "M" + d.price.map((_, i) => `${f1(X(i))} ${f1(Y(paid(i)))}`).join("L") : "" }); }
   function head() {
-    const x = f1(X(at));
-    put(parts.head, { x1: x, x2: x }); put(parts.a, { cx: x, cy: f1(Y(d.price[at] / 10)) });
-    put(parts.b, { cx: x, cy: f1(Y(paid(at))), visibility: on ? "visible" : "hidden" });
+    const x = f1(X(at)), a = f1(Y(d.price[at] / 10)), b = f1(Y(paid(at)));
+    put(parts.head, { x1: x, x2: x, y1: on ? Math.min(a, b) : a }); put(parts.grip, { x: f1(x - 6) });
+    put(parts.a, { cx: x, cy: a }); put(parts.b, { cx: x, cy: b, visibility: on ? "visible" : "hidden" });
   }
 
   /* ---------- One day ---------- */
@@ -65,7 +66,7 @@
     stage.setPrice(d.price[at] / 10);
     const all = gw(at), share = id => Math.round(d[id][at] / 10 / all * 100), price = Math.round(d.price[at] / 10);
     words($("#dayName"), name(at));
-    words($("#dayLine"), `Wind made ${share("wind")}%, gas ${share("gas")}%. Average price £${price}.`);
+    words($("#dayLine"), `Wind made ${share("wind")}%, gas ${share("gas")}%. Price £${price}.`);
     pick.value = at; pick.setAttribute("aria-valuetext", `${name(at)}, £${price} per megawatt-hour`);
     $$("[data-pick]").forEach(b => b.setAttribute("aria-pressed", PICKS[b.dataset.pick] === at));
     bill(); head();
@@ -82,7 +83,8 @@
       for (let i = 0; i < n; i++) if (date(i).getUTCFullYear() === +tr.dataset.year) { a += market(i); b += fixed(i); }
       a = Math.round(a / 10) / 100; b = Math.round(b / 10) / 100; // £bn, rounded first so that the row adds up by eye
       const gap = Math.round((b - a) * 100) / 100, [x, y, z] = tr.querySelectorAll("td");
-      words(x, bn(a)); words(y, bn(b)); words(z, gap === 0 ? "the same" : bn(Math.abs(gap)) + (gap > 0 ? " more" : " less"));
+      words(x, bn(a)); words(y, bn(b));
+      words(z.querySelector("b"), bn(Math.abs(gap))); words(z.querySelector("small"), gap > 0 ? "more" : gap < 0 ? "less" : "the same");
     });
     words($("#sumsAt"), "£" + strike);
   }

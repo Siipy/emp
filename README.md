@@ -6,6 +6,7 @@ Plain static site for GitHub Pages: no build step, no dependencies.
 
 ```
 index.html          the homepage
+who-sets-the-price/ the one-minute game: stage.js draws the power stations, run.js is the game, days.js replays real days
 assets/style.css    styles
 assets/main.js      live mix, merit-order animation, MP lookup, sign-up form
 what-is-marginal-pricing.html, cheapest-power/   articles, linked from the homepage
@@ -26,6 +27,7 @@ Then open http://localhost:8000.
 ## Data and services
 
 - **Live generation mix:** [NESO Carbon Intensity API](https://carbonintensity.org.uk/) (`/generation`), refreshed every 5 minutes. If it can't be reached, the page shows an example mix and says so.
+- **Real days in the price game:** `who-sets-the-price/days.json`, a fixed file built from NESO and Low Carbon Contracts Company downloads. To add newer days, follow the steps at the top of `tools/build-price-days.py`, then update the dates and totals written in `who-sets-the-price/index.html`.
 - **Find your MP:** [UK Parliament Members API](https://members-api.parliament.uk/). Falls back to a WriteToThem link.
 - **Membership:** saved to Supabase. See "Membership" below.
 
