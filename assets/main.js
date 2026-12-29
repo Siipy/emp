@@ -90,6 +90,7 @@
 
   function renderMix(mix, live, when) {
     pendingMix = { mix, live, when };
+    setMixStatus(live, when);
     if (!mixShown) return; // wait until it scrolls into view so the animation is seen
     const total = FUELS.reduce((s, f) => s + (mix[f.key] || 0), 0) || 100;
     legend.innerHTML = "";
@@ -120,15 +121,22 @@
     };
     setTimeout(placePointer, 1450);
     window.addEventListener("resize", placePointer);
+  }
+
+  // The status line does not depend on the scroll animation, so it never sticks on "Loading".
+  function setMixStatus(live, when) {
     const t = when ? new Date(when) : null;
-    status.textContent = live
+    status.textContent = live && t
       ? `Live · half hour from ${t.toLocaleTimeString("en-GB", { hour: "2-digit", minute: "2-digit" })}`
       : "Live data unavailable, showing an example mix";
   }
 
   async function loadMix() {
     try {
-      const res = await fetch("https://api.carbonintensity.org.uk/generation", { headers: { Accept: "application/json" } });
+      const ctl = new AbortController();
+      const timer = setTimeout(() => ctl.abort(), 10000); // don't wait forever on a slow connection
+      const res = await fetch("https://api.carbonintensity.org.uk/generation", { headers: { Accept: "application/json" }, signal: ctl.signal });
+      clearTimeout(timer);
       if (!res.ok) throw new Error(res.status);
       const json = await res.json();
       const mix = {};
