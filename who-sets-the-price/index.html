@@ -35,12 +35,12 @@
   </header>
 
   <main id="top">
-    <!-- 1. THE HOUR: five short steps on one stage. Each step's words live here; run.js shows one at a time. -->
+    <!-- 1. THE HOUR: short steps on one stage. The words live here; run.js shows one step at a time. -->
     <section class="desk" id="desk" data-step="power" aria-label="Run Britain's electricity market for an hour">
       <div class="desk-copy">
         <div class="say" data-when="power">
           <h1 data-hint="start">Keep Britain's lights on.</h1>
-          <p data-hint="start">An average hour needs 33 gigawatts (GW). Imports, biomass and hydro are giving 8. Flip the switches to find the rest.</p>
+          <p data-hint="start">An average hour takes 33 gigawatts (GW), one per block. Imports, biomass and hydro give 8. Flip the switches to find the rest.</p>
           <h2 data-hint="short" hidden>Still 9 GW short.</h2>
           <p data-hint="short" hidden>That's all the wind, sun and nuclear there is this hour. Only gas is left.</p>
         </div>
@@ -54,21 +54,22 @@
           <p>The last plant switched on sets the price for everyone. Wind costs a few pounds to run. It gets £81 too.</p>
         </div>
         <div class="say" data-when="spike" hidden>
-          <h2>Gas went up. So did everything.</h2>
+          <h2>Gas went up.<br>So did everything.</h2>
           <p>By November 2026 gas cost 2.5 times what it did in 2025. The wind farm changed nothing, and got £200.</p>
         </div>
         <div class="say" data-when="cut" hidden>
-          <h2>Now gas only prices gas.</h2>
+          <h2>Now clean power has its own price.</h2>
           <p>Wind, solar and nuclear get a fixed £80, agreed in advance. When the market pays more, they hand the extra back.</p>
         </div>
         <div class="say" data-when="result" hidden>
-          <h2>Gas made 9. It priced all 33.</h2>
+          <h2>Gas made 9.<br>It priced all 33.</h2>
           <p><span id="youSaid"></span> With clean power on fixed prices, that November hour costs £1.9m less.</p>
         </div>
       </div>
 
       <div class="stage-wrap">
         <svg class="stage" id="stage" role="img" aria-label="Britain's power stations side by side. Width is how much each makes, height is the price it is paid."></svg>
+        <noscript><p class="no-js">This game needs JavaScript. In short: gas made 9 of the 33 gigawatts Britain used in an average hour of 2025, and set the price of all 33.</p></noscript>
       </div>
 
       <div class="desk-foot">
@@ -85,15 +86,123 @@
           <button type="button" data-guess="half">About half</button>
           <button type="button" data-guess="33">All 33</button>
         </div>
-        <div class="act-row" data-when="market" hidden><button type="button" class="go go-gas" data-go="spike">Now put gas up</button></div>
+        <div class="act-row" data-when="market" hidden><button type="button" class="go go-gas" data-go="spike">Now put the gas price up</button></div>
         <div class="act-row" data-when="spike" hidden><button type="button" class="go go-cut" data-go="cut">Cut the link to gas</button></div>
         <div class="act-row" data-when="cut" hidden><button type="button" class="go" data-go="result">See your result</button></div>
-        <div class="act-row result" data-when="result" hidden></div>
+        <div class="act-row ending" data-when="result" hidden>
+          <button type="button" class="go go-cut" id="share" data-track="Share" data-track-method="share sheet" data-track-place="price game">Share your result</button>
+          <a class="btn ghost" href="/#join" data-home data-track="Join click" data-track-place="price game result">Join the campaign</a>
+          <a class="btn ghost" href="/#act" data-home data-track="Take action click" data-track-place="price game result">Write to your MP</a>
+          <p class="extras mono"><button type="button" class="plain" id="picture" data-track="Share" data-track-method="picture" data-track-place="price game">Get the picture</button><button type="button" class="plain" id="again">Run it again</button><a href="#days">Try a real day</a></p>
+          <p class="mono share-note" id="shareNote" aria-live="polite"></p>
+          <textarea id="shareText" class="mono" rows="8" readonly hidden aria-label="Your result, to copy"></textarea>
+        </div>
+        <p class="fine mono"><a href="#notes">A simplified hour. What it leaves out</a></p>
       </div>
       <p class="vh" id="runSay" aria-live="polite"></p>
     </section>
+
+    <!-- 2. REAL DAYS: the same stage, fed with two years of grid and price data. days.js runs it. -->
+    <section class="real" id="days" data-src="/who-sets-the-price/days.json" aria-labelledby="daysTitle">
+      <div class="real-copy">
+        <h2 id="daysTitle">Now try a real day.</h2>
+        <p>Every day from January 2025 to 23 December 2026: what made Britain's power, and what it sold for. Drag along the line, or jump to one.</p>
+        <div class="picks" role="group" aria-label="Jump to a day">
+          <button type="button" data-pick="dearest">Dearest</button>
+          <button type="button" data-pick="cheapest">Cheapest</button>
+          <button type="button" data-pick="windiest">Windiest</button>
+          <button type="button" data-pick="stillest">Stillest</button>
+          <button type="button" id="play">Play it all</button>
+        </div>
+      </div>
+      <div class="real-show">
+        <div class="day-head">
+          <button type="button" class="nudge" data-step-day="-1" aria-label="The day before">‹</button>
+          <div><h3 id="dayName">Loading the days</h3><p class="mono" id="dayLine">&nbsp;</p></div>
+          <button type="button" class="nudge" data-step-day="1" aria-label="The day after">›</button>
+        </div>
+        <div class="stage-wrap"><svg class="stage" id="dayStage" role="img" aria-label="Britain's power stations on the chosen day. Width is how much each made, height is the price it was paid."></svg></div>
+        <ul class="day-key mono" aria-label="Average output, in gigawatts">
+          <li class="solar">Solar <b id="k-solar"></b></li><li class="wind">Wind <b id="k-wind"></b></li><li class="nuclear">Nuclear <b id="k-nuclear"></b></li><li class="other">Imports etc <b id="k-other"></b></li><li class="gas">Gas <b id="k-gas"></b></li>
+        </ul>
+        <div class="timeline" id="timeline">
+          <svg id="line" aria-hidden="true"></svg>
+          <p class="line-key mono"><span class="k-market">Market price, £ per MWh</span><span class="k-fixed" id="keyFixed" hidden>Average paid, with fixed prices</span></p>
+          <input type="range" id="dayPick" min="0" max="721" value="0" aria-label="Pick a day">
+        </div>
+      </div>
+      <div class="real-foot">
+        <button type="button" class="flip" id="dayFixed" role="switch" aria-checked="false">Clean power on fixed prices</button>
+        <div class="strike" id="strikeBox" hidden><label for="strike" class="mono">Fixed price: <b id="strikeNow">£80</b> per MWh</label><input type="range" id="strike" min="60" max="120" step="5" value="80"></div>
+        <p class="money"><span class="mono">That day's power cost</span><b id="dayCost">£0</b><span class="mono was" id="dayWas"></span></p>
+        <p class="mono day-diff" id="dayDiff"></p>
+      </div>
+    </section>
+
+    <section class="sums-sec" aria-labelledby="sumsTitle">
+      <div>
+        <h2 id="sumsTitle">Fixed prices don't win every day.</h2>
+        <p>At £80 they'd have cost £0.8bn more in 2025, when power was cheap. In 2026 gas jumped, and they'd have cost £4.4bn less. What changes every day is that gas stops deciding what the wind is worth.</p>
+      </div>
+      <div class="sums-table">
+        <table id="sums">
+          <caption class="mono">Britain's power, added up hour by hour</caption>
+          <thead><tr><th scope="col"><span class="vh">Year</span></th><th scope="col">All at the market price</th><th scope="col">Clean power at <span id="sumsAt">£80</span></th><th scope="col">Difference</th></tr></thead>
+          <tbody>
+            <tr data-year="2025"><th scope="row">2025</th><td>£23.96bn</td><td>£24.74bn</td><td>£0.78bn more</td></tr>
+            <tr data-year="2026"><th scope="row">2026 <small>to 23 Dec</small></th><td>£34.93bn</td><td>£30.51bn</td><td>£4.42bn less</td></tr>
+          </tbody>
+        </table>
+        <p class="mono">Switch on fixed prices above to try other prices.</p>
+      </div>
+    </section>
+
+    <!-- 3. WHAT TO DO ABOUT IT -->
+    <section class="ask-now" aria-labelledby="askTitle">
+      <h2 id="askTitle">Take clean power off the gas price.</h2>
+      <p>The government plans to offer fixed prices to older clean power stations. Joining would be voluntary, and the first auction isn't due until late 2027. We want it to be the default.</p>
+      <p class="ask-btns"><a class="btn" href="/#join" data-home data-track="Join click" data-track-place="price game end">Join the campaign</a> <a class="btn ghost" href="/#act" data-home data-track="Take action click" data-track-place="price game end">Write to your MP</a></p>
+    </section>
+
+    <!-- 4. NOTES. Every number and every shortcut on this page. -->
+    <div class="doc notes" id="notes">
+      <h2>How it works, and what it leaves out</h2>
+      <p>The hour is a model. It starts from real averages, then drops enough detail to fit in a minute. This is what was rounded, assumed or left out.</p>
+      <ul>
+        <li><strong>The hour is an average.</strong> In the average half hour of 2025 Britain's grid ran on 33.0 GW: wind 9.8, solar 2.1, nuclear 3.9, gas 8.8, and 8.4 from imports, biomass, hydro, storage and the rest. Each is rounded to a whole gigawatt. A little of it was exported. The November hour keeps the same mix, so only the price changes.</li>
+        <li><strong>Gas isn't always last.</strong> The game is one of the hours when it is. How often that happens is disputed: UCL says 47% of 2025, the government says about 60% now, and UKERC says about 90% of 2025. When it isn't gas it's mostly imports, biomass or hydro, and UCL finds those aren't much cheaper.</li>
+        <li><strong>The prices are averages too.</strong> £81 and £200 are the average day-ahead prices for 2025 and for November 2026. The game treats them as what the last gas plant costs to run. Real gas plants vary. The price of gas itself went from an average of 3.0p a kWh in 2025 to 7.5p in November 2026.</li>
+        <li><strong>Most power is sold in advance,</strong> at prices that follow this one. So a jump takes time to reach bills, and the cost of an hour here isn't what anyone was billed for it.</li>
+        <li><strong>The fixed £80 is our assumption.</strong> It's about the average market price in 2025. A real one would be set by an auction. In the last auction solar won £65, onshore wind £72 and most offshore wind £91, in 2024 prices. Sizewell B's is set to be £70.50 from 2035, in 2025 prices.</li>
+        <li><strong>Some clean power is on fixed prices already.</strong> About a quarter of 2025's wind and solar power was. The game and the real days start with none, so they make the switch look bigger than it would be.</li>
+        <li><strong>The market keeps running.</strong> With a contract, power still sells at the market price. Above the fixed price the generator pays back the difference, below it the generator is topped up, and both go through everyone's bills. Newer contracts pay no top-up when the price drops below zero. We ignore that.</li>
+        <li><strong>The stripes aren't all profit.</strong> They show what a plant is paid above its running cost. That also has to pay for building it.</li>
+        <li><strong>This is the wholesale price only.</strong> There are no network costs, supplier costs or VAT here, and no policy costs, such as the Renewables Obligation payments that older wind and solar farms get on top.</li>
+        <li><strong>Imports, biomass and hydro</strong> are shown without a running cost, because theirs vary so much from hour to hour.</li>
+        <li><strong>The real days</strong> show each day's average output and average price. The money is output times price through the day, because wind tends to blow hardest when power is cheap. Switching on fixed prices changes nothing else: same power stations, same market price.</li>
+      </ul>
+      <h2>Sources</h2>
+      <ul class="srcs">
+        <li><a href="https://www.neso.energy/data-portal/historic-generation-mix" target="_blank" rel="noopener">NESO, Historic generation mix</a>: what made Britain's power, every half hour. The averages are ours. Supported by National Energy SO Open Data.</li>
+        <li><a href="https://dp.lowcarboncontracts.uk/dataset/imrp-actuals" target="_blank" rel="noopener">Low Carbon Contracts Company, IMRP actuals</a>: the hourly day-ahead price that wind and solar contracts are settled against. The averages are ours.</li>
+        <li><a href="https://www.ons.gov.uk/economy/economicoutputandproductivity/output/datasets/systemaveragepricesapofgas" target="_blank" rel="noopener">ONS, System Average Price of gas</a>, 17 December 2026: 3.04p a kWh across 2025, 7.53p in November 2026.</li>
+        <li><a href="https://www.ucl.ac.uk/bartlett/media/44700/download?inline" target="_blank" rel="noopener">UCL, the role of gas in setting the price</a>, December 2026, table 3.4: 46.9% of 2025. <a href="https://www.gov.uk/government/news/decisive-action-to-break-influence-of-gas-on-electricity-prices" target="_blank" rel="noopener">The government</a>, April 2026: about 60%. <a href="https://www.carbonbrief.org/expensive-gas-still-biggest-driver-of-high-uk-electricity-bills-says-ukerc/" target="_blank" rel="noopener">UKERC, via Carbon Brief</a>, January 2026: about 90% of 2025.</li>
+        <li><a href="https://www.gov.uk/government/publications/electricity-generation-costs-2023" target="_blank" rel="noopener">DESNZ, Electricity generation costs 2023</a>: £0 to run solar, £1 offshore wind, £6 onshore wind, per extra MWh. <a href="https://www.gov.uk/government/publications/beis-electricity-generation-costs-november-2016" target="_blank" rel="noopener">BEIS, 2016</a>: £10 for nuclear, half of it fuel.</li>
+        <li><a href="https://www.gov.uk/government/consultations/wholesale-contracts-for-difference" target="_blank" rel="noopener">DESNZ, Wholesale Contracts for Difference consultation</a>, October to December 2026: how the contracts would work, and when.</li>
+        <li>Fixed prices already agreed: <a href="https://www.gov.uk/government/publications/contracts-for-difference-cfd-allocation-round-7-results/contracts-for-difference-allocation-round-7-results-accessible-webpage" target="_blank" rel="noopener">offshore wind</a> and <a href="https://www.gov.uk/government/news/new-auction-delivers-unprecedented-clean-homegrown-power" target="_blank" rel="noopener">onshore wind and solar</a>, early 2026, and <a href="https://www.gov.uk/government/news/sizewell-b-power-plant-given-lifetime-extension-to-2055" target="_blank" rel="noopener">Sizewell B</a>, July 2026, still to be finalised.</li>
+        <li><a href="https://dp.lowcarboncontracts.uk/dataset/actual-cfd-generation-and-avoided-ghg-emissions" target="_blank" rel="noopener">Low Carbon Contracts Company, Actual CfD generation</a>: 27 TWh of wind and solar on contracts in 2025, against 104 TWh in all from NESO.</li>
+      </ul>
+      <p>New to this? Start with <a href="/what-is-marginal-pricing.html">what marginal pricing is</a>, or <a href="/cheapest-power/">what the cheapest power costs</a>.</p>
+    </div>
   </main>
 
+  <footer class="footer">
+    <p class="small mono">An independent campaign. Not affiliated with any party or energy company.</p>
+    <p class="small mono imprint">Published by End Marginal Pricing. Contact: <a href="mailto:privacy@endmarginalpricing.org">privacy@endmarginalpricing.org</a> · <a href="/privacy.html">Privacy policy</a></p>
+  </footer>
+
+  <script src="/who-sets-the-price/stage.js" defer></script>
   <script src="/who-sets-the-price/run.js" defer></script>
+  <script src="/who-sets-the-price/days.js" defer></script>
 </body>
 </html>
