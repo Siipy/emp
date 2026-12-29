@@ -130,14 +130,25 @@
   $("#picture").addEventListener("click", async () => {
     if (!file) await picture();
     if (!file) return tell("The picture didn't work in this browser.");
-    if (matchMedia("(pointer: coarse)").matches && navigator.canShare && navigator.canShare({ files: [file] })) {
-      try { await navigator.share({ files: [file] }); return; } catch (e) { if (e.name === "AbortError") return; }
+    if (matchMedia("(pointer: coarse)").matches) {
+      if (navigator.canShare && navigator.canShare({ files: [file] })) {
+        try { await navigator.share({ files: [file] }); return; } catch (e) { if (e.name === "AbortError") return; }
+      }
+      return showPicture();
     }
     const a = document.createElement("a"), url = URL.createObjectURL(file);
     a.href = url; a.download = file.name; a.click();
     setTimeout(() => URL.revokeObjectURL(url), 4000);
     tell("Saved to your downloads.");
   });
+
+  // On Android, apps like Instagram open links in a browser of their own that can't share a file, and may not save one.
+  const shot = $("#shot");
+  function showPicture() {
+    $("#shotImg").src = card().toDataURL("image/png");
+    if (shot.showModal) shot.showModal(); else shot.setAttribute("open", "");
+  }
+  $("#shotClose").addEventListener("click", () => { if (shot.close) shot.close(); else shot.removeAttribute("open"); });
 
   // The picture: the ending of the game, 1080 by 1350.
   function card() {

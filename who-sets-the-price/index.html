@@ -75,10 +75,10 @@
         <p class="money" id="money" hidden><span class="mono">This hour costs</span><b id="moneyNow">£0</b><span class="mono was" id="moneyWas"></span></p>
 
         <div class="act-row switches" data-when="power" role="group" aria-label="Power stations">
-          <button type="button" class="sw solar" role="switch" aria-checked="false" data-src="solar"><span class="sw-name">Solar</span><span class="sw-gw">2<small>GW</small></span><span class="sw-cost">£0 to run</span></button>
-          <button type="button" class="sw wind" role="switch" aria-checked="false" data-src="wind"><span class="sw-name">Wind</span><span class="sw-gw">10<small>GW</small></span><span class="sw-cost">£1–6 to run</span></button>
-          <button type="button" class="sw nuclear" role="switch" aria-checked="false" data-src="nuclear"><span class="sw-name">Nuclear</span><span class="sw-gw">4<small>GW</small></span><span class="sw-cost">£10 to run</span></button>
-          <button type="button" class="sw gas" role="switch" aria-checked="false" data-src="gas"><span class="sw-name">Gas</span><span class="sw-gw">9<small>GW</small></span><span class="sw-cost">£81 to run</span></button>
+          <button type="button" class="sw solar" role="switch" aria-checked="false" data-src="solar"><span class="sw-name">Solar</span><span class="sw-gw">2<small>GW</small></span><span class="sw-cost">£0 to&nbsp;run</span></button>
+          <button type="button" class="sw wind" role="switch" aria-checked="false" data-src="wind"><span class="sw-name">Wind</span><span class="sw-gw">10<small>GW</small></span><span class="sw-cost">£1–6 to&nbsp;run</span></button>
+          <button type="button" class="sw nuclear" role="switch" aria-checked="false" data-src="nuclear"><span class="sw-name">Nuclear</span><span class="sw-gw">4<small>GW</small></span><span class="sw-cost">£10 to&nbsp;run</span></button>
+          <button type="button" class="sw gas" role="switch" aria-checked="false" data-src="gas"><span class="sw-name">Gas</span><span class="sw-gw">9<small>GW</small></span><span class="sw-cost">£81 to&nbsp;run</span></button>
         </div>
         <div class="act-row guesses" data-when="guess" role="group" aria-label="Your guess" hidden>
           <button type="button" data-guess="9">Just the 9</button>
@@ -100,6 +100,12 @@
       </div>
       <p class="vh" id="runSay" aria-live="polite"></p>
     </section>
+    <!-- The picture people share. Shown here only on phones that can't pass a file to the share sheet. -->
+    <dialog class="shot" id="shot" aria-label="Your result as a picture">
+      <img id="shotImg" width="1080" height="1350" alt="A poster. I ran Britain's electricity for an hour. Gas made 9 of the 33 blocks and set the price of all 33.">
+      <p class="mono">Press and hold the picture to save it, or take a screenshot.</p>
+      <button type="button" id="shotClose">Close</button>
+    </dialog>
 
     <!-- 2. REAL DAYS: the same stage, fed with two years of grid and price data. days.js runs it. -->
     <section class="real" id="days" data-src="/who-sets-the-price/days.json" aria-labelledby="daysTitle">
