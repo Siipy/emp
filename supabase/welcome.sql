@@ -128,7 +128,7 @@ $body$# You're in, {{first_name|friend}}.
 
 Thanks for joining End Marginal Pricing. You're now one of the people pushing to cut the link between gas and the price of clean power.
 
-Here's the problem in one line: Britain's electricity price is set by the last power station switched on, and that's usually gas. So you pay gas prices even for power made by the wind and the sun.
+Here's the problem in one line: Britain's electricity price is set by the last power station switched on, and that's often gas. So you pay gas prices even for power made by the wind and the sun.
 
 **The fix already exists.** Put clean power on fixed-price contracts, so it's sold at what it costs to make, not at whatever gas costs that day.
 
