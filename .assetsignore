@@ -1,0 +1,15 @@
+.git
+.github
+.gitattributes
+.gitignore
+.nojekyll
+.assetsignore
+CNAME
+README.md
+wrangler.jsonc
+node_modules
+package.json
+package-lock.json
+supabase
+android-app
+_config.yml
