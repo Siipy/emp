@@ -374,6 +374,7 @@ Deno.serve(async (req) => {
     if (action === "welcome") return await welcomeFromDatabase(req, p);
     if (action === "series_run") return await seriesRun(req);
     if (action === "confirm_email" || action === "star_removal_email") return await starMail(req, action, p);
+    if (action === "signature_removal_email") return await signatureRemovalMail(req, p);
 
     const admin = await requireAdmin(req);
     if (action === "reply") return await reply(p, admin);
@@ -633,6 +634,42 @@ If this wasn't you, ignore this email and nothing changes.`;
     from: b.welcomeFrom, reply_to: b.replyTo, to: [m.email], subject,
     html: personalise(html, typedName(m.first_name), "", true), text: personalise(text, typedName(m.first_name), "", false),
   }, `${action}-${id}-${Math.floor(Date.now() / 600000)}`);
+  return json({ ok: true });
+}
+
+// ── Petition signature removal email (called by the database, supabase/petition-removal.sql) ──
+// The address sits in petition_removals.email only until this has run; it is wiped whether the send works or not.
+async function signatureRemovalMail(req: Request, p: Record<string, unknown>) {
+  await requireDatabaseKey(req);
+  const id = String(p.member_id || "");   // the database sends the removal token under this key
+  if (!/^[0-9a-f-]{36}$/i.test(id)) throw new HttpError(400, "Bad id");
+  const [r]: { token: string; campaign: string; email: string | null; emailed_at: string | null }[] =
+    await db(`petition_removals?token=eq.${id}&select=token,campaign,email,emailed_at`);
+  if (!r || !r.email || r.emailed_at || !BRANDS[r.campaign]) return json({ ok: true, skipped: "nothing to send" });
+  const b = BRANDS[r.campaign];
+  const subject = "Remove your name from the open letter";
+  const preheader = "Use this link to remove your signature. It works once, for 24 hours.";
+  const body = `# Remove your name from the open letter?
+
+Someone, hopefully you, asked to remove the signature linked to this email address from the ${b.name} open letter.
+
+[button: Remove my signature](https://${b.site}/remove-signature.html?t=${r.token})
+
+The link works once and expires after 24 hours. Removing your signature doesn't change any emails you get from us: if you also asked for campaign emails, each one has an unsubscribe link.
+
+If this wasn't you, ignore this email and nothing changes.`;
+  const reason = "You're getting this once because someone asked to remove a signature for this email address.";
+  const { html, text } = renderEmail(r.campaign, subject, preheader, body, reason);
+  try {
+    await resend("/emails", {
+      from: b.welcomeFrom, reply_to: b.replyTo, to: [r.email], subject,
+      html: personalise(html, null, "", true), text: personalise(text, null, "", false),
+    }, `signature-removal-${id}`);
+  } finally {
+    await db(`petition_removals?token=eq.${id}`, {
+      method: "PATCH", body: JSON.stringify({ email: null, emailed_at: new Date().toISOString() }),
+    }).catch((e) => console.error(e));
+  }
   return json({ ok: true });
 }
 
