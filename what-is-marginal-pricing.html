@@ -29,7 +29,7 @@
   <main class="doc">
     <p class="label mono">Explainer</p>
     <h1>What is marginal pricing?</h1>
-    <p class="updated mono">Written 8 December 2026 · about a 5 minute read</p>
+    <p class="updated mono">Written 8 December 2026, updated 29 December 2026 · about a 5 minute read</p>
 
     <p>If you've wondered why your electricity bill goes up when gas gets expensive, even though gas makes only part of our power, the answer is a rule called <strong>marginal pricing</strong>. It is simple once you see it, and it explains most of what follows.</p>
 
@@ -38,23 +38,24 @@
     <p>Here is the key rule. In each half-hour trading period, the cost of the <em>last</em> generator needed to meet demand sets the price, and every generator that was used gets that same price. This is called "pay as you clear". The last, most expensive plant is the "marginal" one, which is where the name comes from.</p>
     <p>It was designed for a grid of coal and gas plants, where this made sense: everything was burning fuel, and the price signal told you which plant to switch on next.</p>
 
-    <h2>Why gas usually sets it</h2>
+    <h2>Why gas often sets it</h2>
     <p>Wind and solar have almost no running cost, because the wind and sun are free. Nuclear is cheap to run once built. Gas plants have to buy fuel at international market prices, so they are usually the most expensive to run and the last ones switched on. Ofgem puts it this way: gas "is often the last and most expensive source, so may set the price we pay for electricity".</p>
-    <p>How often is "often"? The government says gas has gone from setting the wholesale price around 90% of the time in the early 2020s to around 60% today, and expects about half the time by 2030. UKERC, the research body, estimated around 90% for 2025. The two figures use different methods, so treat them as a range rather than a contradiction. Meanwhile gas generates only about a third of the country's electricity.</p>
+    <p>How often is "often"? The government says gas has gone from setting the wholesale price around 90% of the time in the early 2020s to around 60% today, and expects about half the time by 2030. UKERC, the research body, estimated around 90% for 2025. UCL researchers, in December 2026, put it at 47% for the same year. The three use different methods, so treat them as a range rather than a contradiction. Meanwhile gas generates only about a third of the country's electricity.</p>
 
     <h2>A worked example</h2>
-    <p>These numbers are made up to keep the sums easy. Real prices are far more complicated.</p>
+    <p>These numbers are made up to keep the sums easy. Real prices are far more complicated. Wholesale power is priced by the megawatt hour (MWh), which is 1,000 of the units on your bill, so £100 per MWh is 10p a unit.</p>
     <ul>
-      <li>Wind offers 100 units of power at £5 each.</li>
-      <li>Gas offers 100 units at £100 each.</li>
-      <li>Demand this half hour is 150 units.</li>
+      <li>Wind offers 100 MWh of power at £5 each.</li>
+      <li>Gas offers 100 MWh at £100 each.</li>
+      <li>Demand this half hour is 150 MWh.</li>
     </ul>
-    <p>All the wind is used, then 50 units of gas. Gas is the last plant in, so the price is £100. <strong>Every one of the 150 units is paid £100: a total of £15,000.</strong> The wind farm, which needed £5, collects £100.</p>
-    <p>Now gas gets twice as expensive, and its offer goes to £200. Wind didn't change at all, but the price is now £200 for all 150 units: <strong>£30,000</strong>. That is how a gas price spike reaches your bill on a windy day.</p>
+    <p>All the wind is used, then 50 MWh of gas. Gas is the last plant in, so the price is £100. <strong>Every one of the 150 MWh is paid £100: a total of £15,000.</strong> The wind farm, which needed £5, collects £100.</p>
+    <p>Now gas gets twice as expensive, and its offer goes to £200. Wind didn't change at all, but the price is now £200 for all 150 MWh: <strong>£30,000</strong>. That is how a gas price spike reaches your bill on a windy day.</p>
     <p>For comparison, if each generator were just paid what it offered, the first case would cost 100 × £5 + 50 × £100 = £5,500. Be careful with this, though: it sounds like the fix, but it isn't (see below).</p>
+    <p>To see it happen, <a href="who-sets-the-price/" data-track="Article click" data-track-to="who-sets-the-price" data-track-place="explainer">run Britain's electricity for an hour</a>. It takes about a minute and uses real averages.</p>
 
     <h2>Why your bill follows gas</h2>
-    <p>Wholesale energy costs make up around 40% of a typical energy bill, according to Ofgem, and the wholesale price is set at the margin. UKERC estimates that typical household electricity bills rose by £166 a year between 2021 and 2025, in real terms, and that about two-thirds of that, £112, was due to higher wholesale gas prices. The rest of the bill (network costs, levies, supplier costs) matters too, so ending marginal pricing wouldn't make the whole bill follow the cheapest generator. It would change the wholesale part.</p>
+    <p>Your bill isn't the wholesale price, but the wholesale price is the biggest part of it, and that part is set at the margin. Ofgem's guide, last updated in July 2026, says wholesale costs make up around 40% of a typical energy bill. In the <a href="/price-cap/">price cap from 1 January 2027</a> they're 56%. UKERC estimates that typical household electricity bills rose by £166 a year between 2021 and 2025, in real terms, and that about two-thirds of that, £112, was due to higher wholesale gas prices. The rest of the bill (network costs, levies, supplier costs) matters too, so ending marginal pricing wouldn't make the whole bill follow the cheapest generator. It would change the wholesale part.</p>
 
     <h2>What would ending it mean?</h2>
     <p>"Ending marginal pricing" doesn't mean banning the half-hourly market. It means <strong>stopping gas from setting the price that clean power is paid</strong>. The tool already exists and is already used in Britain: the Contract for Difference (CfD). A generator agrees a fixed "strike price" for its power. When the market price is higher, it pays the difference back, and that comes off bills. When the market price is lower, it is topped up.</p>
@@ -76,7 +77,9 @@
     <h2>Sources</h2>
     <ul>
       <li>Institute for Government, <a href="https://www.instituteforgovernment.org.uk/article/explainer/electricity-market" target="_blank" rel="noopener">Electricity market explainer</a>: half-hourly marginal price, "pay as you clear".</li>
-      <li>Ofgem, <a href="https://ofgem.gov.uk/blog/what-drives-wholesale-electricity-prices-britain" target="_blank" rel="noopener">What drives wholesale electricity prices in Britain?</a>: gas often the marginal source; wholesale around 40% of the bill.</li>
+      <li>Ofgem, <a href="https://ofgem.gov.uk/blog/what-drives-wholesale-electricity-prices-britain" target="_blank" rel="noopener">What drives wholesale electricity prices in Britain?</a>: gas often the marginal source; wholesale around 40% of the bill (updated July 2026).</li>
+      <li>Ofgem, <a href="https://www.ofgem.gov.uk/energy-regulation/domestic-and-non-domestic/energy-pricing-rules/energy-price-cap/energy-price-cap-default-tariff-levels" target="_blank" rel="noopener">Energy price cap levels</a>: the spreadsheets behind the 56%. <a href="/price-cap/">The working is here</a>.</li>
+      <li>UCL, <a href="https://www.ucl.ac.uk/bartlett/media/44700/download?inline" target="_blank" rel="noopener">Extended analysis of the role of gas and other technologies in GB price formation</a> (Dec 2026), table 3.4: 46.9% of 2025.</li>
       <li>gov.uk, <a href="https://www.gov.uk/government/news/decisive-action-to-break-influence-of-gas-on-electricity-prices" target="_blank" rel="noopener">Decisive action to break influence of gas on electricity prices</a> (Apr 2026): about 90% to about 60%, half by 2030, voluntary contracts for around a third of supply, 2027 allocation.</li>
       <li>Carbon Brief, <a href="https://www.carbonbrief.org/expensive-gas-still-biggest-driver-of-high-uk-electricity-bills-says-ukerc/" target="_blank" rel="noopener">Expensive gas still biggest driver of high UK electricity bills, says UKERC</a> (Jan 2026): gas about a third of supply, about 90% of the time in 2025, £166 rise, £112 from gas.</li>
       <li>Carbon Brief, <a href="https://www.carbonbrief.org/qa-what-uks-record-auction-for-offshore-wind-means-for-bills-and-clean-power-by-2030" target="_blank" rel="noopener">Q&amp;A: record offshore wind auction</a> (Jan 2026): £91.20/MWh (2024 prices), £147/MWh new gas estimate, 2025 wholesale about £80/MWh.</li>

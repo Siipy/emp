@@ -90,6 +90,7 @@
 
   function renderMix(mix, live, when) {
     pendingMix = { mix, live, when };
+    setMixStatus(live, when);
     if (!mixShown) return; // wait until it scrolls into view so the animation is seen
     const total = FUELS.reduce((s, f) => s + (mix[f.key] || 0), 0) || 100;
     legend.innerHTML = "";
@@ -120,15 +121,22 @@
     };
     setTimeout(placePointer, 1450);
     window.addEventListener("resize", placePointer);
+  }
+
+  // The status line does not depend on the scroll animation, so it never sticks on "Loading".
+  function setMixStatus(live, when) {
     const t = when ? new Date(when) : null;
-    status.textContent = live
+    status.textContent = live && t
       ? `Live · half hour from ${t.toLocaleTimeString("en-GB", { hour: "2-digit", minute: "2-digit" })}`
       : "Live data unavailable, showing an example mix";
   }
 
   async function loadMix() {
     try {
-      const res = await fetch("https://api.carbonintensity.org.uk/generation", { headers: { Accept: "application/json" } });
+      const ctl = new AbortController();
+      const timer = setTimeout(() => ctl.abort(), 10000); // don't wait forever on a slow connection
+      const res = await fetch("https://api.carbonintensity.org.uk/generation", { headers: { Accept: "application/json" }, signal: ctl.signal });
+      clearTimeout(timer);
       if (!res.ok) throw new Error(res.status);
       const json = await res.json();
       const mix = {};
@@ -155,8 +163,8 @@
     tip.style.left = (e.clientX - r.left) + "px";
     tip.style.top = (e.clientY - r.top) + "px";
     tip.innerHTML = seg.dataset.fuel === "gas"
-      ? `<b>Gas ${seg.dataset.pct}%</b><br>…and most of the time it sets the price for all of it`
-      : `<b>${seg.dataset.name} ${seg.dataset.pct}%</b><br>paid the same price as gas`;
+      ? `<b>Gas ${seg.dataset.pct}%</b><br>…and it often sets the market price of all of it`
+      : `<b>${seg.dataset.name} ${seg.dataset.pct}%</b><br>sold at the same market price as gas`;
     tip.classList.add("show");
   });
   bar.addEventListener("pointerleave", () => tip.classList.remove("show"));
@@ -291,9 +299,9 @@
 
 I am writing as your constituent about how electricity is priced in Britain.
 
-Under the current wholesale market, the most expensive power station needed sets the price for every unit of electricity, and that is usually a gas plant. The government's own figures say gas still sets the price around 60% of the time, down from around 90% in the early 2020s, even though it makes only about a third of our electricity. The UK Energy Research Centre found that higher gas-driven wholesale prices account for about two-thirds of the rise in household electricity bills since 2021.
+Under the current wholesale market, the most expensive power station needed sets the price for every unit of electricity, and that is often a gas plant. The government says gas still sets the price around 60% of the time, and UCL researchers put it at 47% for 2025, even though gas makes only about a third of our electricity. The UK Energy Research Centre found that higher gas-driven wholesale prices account for about two-thirds of the rise in household electricity bills since 2021.
 
-This means we pay gas prices for power made by wind and solar farms, which cost very little to run. As we build more renewables, that saving should reach households, but the link to gas stops it from doing so.
+This means we often pay gas prices for power made by wind and solar farms, which cost very little to run. As we build more renewables, that saving should reach households, but the link to gas stops it from doing so.
 
 I would like to ask you to:
 - support putting all clean power, including older wind, solar and nuclear, on fixed-price Contracts for Difference, so gas stops setting the price of clean electricity and bills reflect what it actually costs;

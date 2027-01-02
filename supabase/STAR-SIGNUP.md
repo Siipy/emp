@@ -8,4 +8,9 @@ Notes
 - Existing members count as confirmed and keep receiving email.
 - Double opt-in applies to Federalise Europe members only. Switch off: `update internal_settings set value='off' where key='double_opt_in';`
 - Do not re-run `analytics.sql`, `schema.sql`, `country.sql`, `referrals.sql` or `region.sql` afterwards without re-running `star-signup.sql` (they restore older versions of join_campaign / leave_campaign).
+- Someone already on the map without emails (a star, or a member who unsubscribed) is asked by email first, whether double opt-in is on or off. Their record stays as it is until they click the link, which works for 30 days. The "send me emails too" button straight after joining still adds the emails at once.
+- When a record is deleted, the invite counts forget that person too. The inviter's total stays the same.
+- Run `limits.sql` after `star-signup.sql`. Re-running the other files doesn't switch the limits off.
+- Updating a database that already has all this: run `star-signup.sql` again, then `limits.sql`, then redeploy `admin-email`.
 - Admin → Members still lists everyone; the newsletter count and send now include only confirmed members.
+- Unsubscribing keeps the star for Federalise Europe only. For every other campaign it deletes the record. If `star-signup.sql` was run before that was fixed, run `unsubscribe-deletes.sql` once, then redeploy `admin-email` and `unsubscribe` for the matching email wording.

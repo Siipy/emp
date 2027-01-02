@@ -7,7 +7,7 @@
 // The bank details are read from public.donate_settings (supabase/donate.sql) with the secret key; they are never in the website code.
 // Protection against abuse: valid email, one hidden "honeypot" field, max 2 emails per address per day, max 5 per
 // visitor address per hour, and a rolling 24-hour cap shared by everyone (donate_settings.daily_cap, default 30), so this can
-// never use up Resend's 100-a-day free allowance. Only SHA-256 fingerprints of the email and IP are stored, for 30 days.
+// never use up Resend's 100-a-day free allowance. Only keyed SHA-256 fingerprints of the email and IP are stored, for 30 days.
 //
 // Secrets (already set for admin-email): RESEND_API_KEY. Single file on purpose, so it can be pasted into the Supabase editor.
 
@@ -39,6 +39,8 @@ async function sha256(s: string) {
   const d = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(s));
   return [...new Uint8Array(d)].map((b) => b.toString(16).padStart(2, "0")).join("");
 }
+// Mixed with this project's secret key, so an address can't be worked out from its fingerprint by trying likely ones.
+const fingerprint = (s: string) => sha256(`${s}:${secretKey()}`);
 const esc = (s: string) => s.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
 
 const EMAIL_RE = /^[^\s@<>]+@[^\s@<>]+\.[^\s@<>]+$/;
@@ -115,7 +117,7 @@ Deno.serve(async (req) => {
     if (!key) return fail(503, "closed", "Bank transfers aren't open just yet.");
 
     const ip = (req.headers.get("cf-connecting-ip") || (req.headers.get("x-forwarded-for") || "").split(",")[0] || "unknown").trim();
-    const emailHash = await sha256("e:" + email), ipHash = await sha256("i:" + ip);
+    const emailHash = await fingerprint("e:" + email), ipHash = await fingerprint("i:" + ip);
     const ago = (ms: number) => new Date(Date.now() - ms).toISOString();
     const count = async (filter: string, since: string) =>
       (await db(`donate_requests?${filter}&status=in.(sending,sent)&created_at=gte.${since}&select=id&limit=1000`)).length;
